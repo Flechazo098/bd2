@@ -734,11 +734,26 @@ func TestNativePVPGameplayUsesOwnedSnapshotsAndTickets(t *testing.T) {
 		t.Fatal("arena free tickets do not match current season charge rule")
 	}
 	match := attacker.pvpCall("/ColosseumBattleMatching", nil)
-	enemies := appRows(match, 3)
-	if len(enemies) == 0 || appValue(enemies[0], 1) != uint64(opponent.OwnerIndex) {
-		t.Fatal("arena did not match published opponent")
+	matchType, err := factory.design.pvp.Design.ColosseumRule(season, 3)
+	if err != nil || len(matchType) != 1 {
+		t.Fatalf("arena matching rule: %v", err)
 	}
-	attacker.pvpCall("/ColosseumBattleStart", appScalar(2, uint64(opponent.OwnerIndex)))
+	var selected []byte
+	if matchType[0] == 0 {
+		if len(appRows(match, 3)) != 0 {
+			t.Fatal("direct matching leaked opponent information before battle start")
+		}
+	} else {
+		enemies := appRows(match, 3)
+		if len(enemies) == 0 || appValue(enemies[0], 1) != uint64(opponent.OwnerIndex) {
+			t.Fatal("arena did not match published opponent")
+		}
+		selected = appScalar(2, uint64(opponent.OwnerIndex))
+	}
+	start := attacker.pvpCall("/ColosseumBattleStart", selected)
+	if enemy := appRows(start, 3); len(enemy) != 1 || appValue(enemy[0], 1) != uint64(opponent.OwnerIndex) {
+		t.Fatal("arena start did not reveal the matched defender")
+	}
 	attacker.pvpCall("/ColosseumBattleEnd", appScalar(2, 1))
 	attacker.drainPVP()
 	history = attacker.pvpCall("/ColosseumBattleHistory", nil)
@@ -825,8 +840,11 @@ func TestColosseumNoOpponentReturnsNativeErrorWithoutSpendingTicket(t *testing.T
 	defender.send("/ColosseumDeckSave", appMessage(2, decks[1]), 476, 0)
 	drainFriendPublications(t, registry, state, accounts[1])
 	matched := attacker.send("/ColosseumBattleMatching", nil, 483, 0)
-	enemies := appRows(matched, 3)
-	if len(enemies) != 1 || appValue(enemies[0], 1) != defender.owner {
+	if len(appRows(matched, 3)) != 0 {
+		t.Fatal("direct matching leaked opponent information")
+	}
+	start := attacker.send("/ColosseumBattleStart", nil, 484, 0)
+	if enemies := appRows(start, 3); len(enemies) != 1 || appValue(enemies[0], 1) != defender.owner {
 		t.Fatal("matching did not recover when a real opponent published a team")
 	}
 	attacker = friendHTTPLogin(t, registry, accounts[0])

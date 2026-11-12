@@ -33,11 +33,11 @@ func LoadHuntingPack(root, version string, pack int) (*HuntingPack, error) {
 	if err := common.QueryRow("SELECT ProtoBuf FROM GameDefaultTable").Scan(&defaults); err != nil {
 		return nil, err
 	}
-	d.BossAP, err = optionalScalar(defaults, 121)
+	d.BossAP, err = optionalScalar(defaults, GameDefaultUseBossHuntingAP)
 	if err != nil {
 		return nil, err
 	}
-	d.NormalAP, err = optionalScalar(defaults, 122)
+	d.NormalAP, err = optionalScalar(defaults, GameDefaultUseNormalHuntingAP)
 	if err != nil {
 		return nil, err
 	}

@@ -28,8 +28,9 @@ func (s *Service) ReconcileAccountState(ctx command.Context) error {
 }
 
 func (s *Service) reconcileAccountState(ctx command.Context) (bool, error) {
+	changed := s.reconcileMissionCompletions(ctx)
 	if s.accountState == nil {
-		return false, nil
+		return changed, nil
 	}
 	type pending struct {
 		schedule events.Schedule
@@ -54,13 +55,12 @@ func (s *Service) reconcileAccountState(ctx command.Context) (bool, error) {
 		}
 	}
 	if len(tasks) == 0 {
-		return false, nil
+		return changed, nil
 	}
 	values, err := s.accountState(ctx, specs)
 	if err != nil {
 		return false, err
 	}
-	changed := false
 	for i, p := range tasks {
 		if i >= len(values) || values[i] == 0 {
 			continue

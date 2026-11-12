@@ -122,7 +122,7 @@ func (s *Service) completedQuestIDs(pack int) []int {
 
 func (s *Service) handleQuestSelection(ctx command.Context, path string, request []byte) (int, []byte, bool, error) {
 	if path != "/QuestInfo" && s.battleActive != nil && s.battleActive(ctx) {
-		return 0, nil, true, fmt.Errorf("%w: active battle", ErrInvalidRequest)
+		return 0, nil, true, fmt.Errorf("%w: active battle: operation=%s current_pack=%d", ErrInvalidRequest, path, s.activePack)
 	}
 	if path == "/QuestInfo" {
 		pack, err := requestPack(request)
@@ -242,7 +242,7 @@ func (s *Service) handleQuestSelection(ctx command.Context, path string, request
 		ids := s.mainQuestIDs(pack)
 		for _, id := range ids {
 			if !s.state.QuestCleared(id, pack, int(level)-1) {
-				return 0, nil, true, fmt.Errorf("%w: previous difficulty is incomplete", ErrInvalidRequest)
+				return 0, nil, true, fmt.Errorf("%w: previous difficulty is incomplete: pack=%d requested_quest=%d requested_difficulty=%d required_difficulty=%d uncleared_quest=%d", ErrInvalidRequest, pack, quest, level, level-1, id)
 			}
 		}
 	}

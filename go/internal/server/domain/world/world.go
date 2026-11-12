@@ -119,7 +119,8 @@ func (s *Service) CurrentPackID(ctx command.Context) (int, error) {
 		packID = s.seed.PackID
 	}
 	if _, known := s.questsFor(ctx, packID); !known || !s.packUnlocked(ctx, packID) {
-		return 0, fmt.Errorf("world: current pack %d is unavailable", packID)
+		saved, savedFound := s.state.Position()
+		return 0, fmt.Errorf("world: current pack %d is unavailable: active_pack=%d seed_pack=%d persisted_active_pack=%d pack_known=%t saved_position_present=%t saved_pack=%d saved_difficulty=%d saved_map=%d", packID, s.activePack, s.seed.PackID, s.state.ActivePackID(), known, savedFound, saved.PackID, saved.Difficulty, saved.Position.MapID)
 	}
 	return packID, nil
 }
@@ -151,6 +152,7 @@ type Service struct {
 	startingPackID     int
 	storyRoster        *gamedata.StoryCharacterCatalog
 	storyCatalog       *gamedata.StoryCatalog
+	credentials        *assets.ContentTickets
 	questCostumes      roster.CostumeDesignSource
 	packDetailDesign   func(int) (gamedata.PackDetailDesign, error)
 	packSummaryTargets map[int]bool

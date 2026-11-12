@@ -9,6 +9,9 @@ import (
 // LocalIdentity plugin reloads the inventories its value names.
 const ItemStackRefreshNotifyField = 1000
 
+// ItemStackPolicyNotifyField carries 1 for design limits and 2 for unlimited stacks.
+const ItemStackPolicyNotifyField = 1001
+
 // Bits of ItemStackRefreshNotifyField.
 const (
 	itemStackRefreshItems = 1 << 0 // ordinary inventory and item storage
@@ -21,9 +24,18 @@ const (
 type itemStackObserver struct {
 	player  *playerAssembly
 	changed uint64
+	policy  uint64
 }
 
 func (o *itemStackObserver) BeforeDispatch(ctx command.Context, path string, _ []byte) error {
+	unlimited, err := o.player.unlimitedStacks(ctx)
+	if err != nil {
+		return err
+	}
+	o.policy = 1
+	if unlimited {
+		o.policy = 2
+	}
 	changed, err := o.player.normalizeItemStacks(ctx)
 	// The login reply is followed by the client's own full inventory requests.
 	if path != "/LoginUser" {
@@ -33,12 +45,12 @@ func (o *itemStackObserver) BeforeDispatch(ctx command.Context, path string, _ [
 }
 
 func (o *itemStackObserver) AfterDispatch(command.Context, string, []byte, []byte) ([]byte, error) {
-	if o.changed == 0 {
-		return nil, nil
+	notify := wire.AppendVarint(nil, ItemStackPolicyNotifyField, o.policy)
+	if o.changed != 0 {
+		notify = wire.AppendVarint(notify, ItemStackRefreshNotifyField, o.changed)
+		o.changed = 0
 	}
-	changed := o.changed
-	o.changed = 0
-	return wire.AppendVarint(nil, ItemStackRefreshNotifyField, changed), nil
+	return notify, nil
 }
 
 // normalizeItemStacks reshapes inventory and life item stacks to the account's

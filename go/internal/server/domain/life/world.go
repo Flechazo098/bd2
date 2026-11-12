@@ -9,6 +9,9 @@ import (
 	"bd2server/internal/server/protocol/wire"
 )
 
+// Matches BetterExperience's LifeMinimumBuildings request extension.
+const removeMinimumBuildingsField = 100
+
 func (s *Service) apply(ctx command.Context, v *snapshot, path string, req []byte) ([]byte, error) {
 	switch path {
 	case "/LifeWorldChoice":
@@ -38,7 +41,11 @@ func (s *Service) apply(ctx command.Context, v *snapshot, path string, req []byt
 	case "/LifeWorldObjectBuildCompleted":
 		return s.complete(v, msg(req, 2))
 	case "/LifeWorldObjectUnplaceSave":
-		return s.unplace(v, msg(req, 2))
+		removeMinimum, _, err := wire.Varint(req, removeMinimumBuildingsField)
+		if err != nil || removeMinimum > 1 {
+			return nil, fmt.Errorf("%w: invalid farm minimum-count override", ErrInvalid)
+		}
+		return s.unplace(v, msg(req, 2), removeMinimum == 1)
 	case "/LifeWorldObjectPositionSave":
 		return nil, s.move(v, messages(req, 2))
 	case "/LifeWorldObjectPositionDeltaSave":
@@ -310,13 +317,13 @@ func (s *Service) complete(v *snapshot, raw []byte) ([]byte, error) {
 	}
 	return wire.AppendBytes(nil, 1, placeWire(chunk, o)), nil
 }
-func (s *Service) unplace(v *snapshot, raw []byte) ([]byte, error) {
+func (s *Service) unplace(v *snapshot, raw []byte, removeMinimum bool) ([]byte, error) {
 	chunk, o, err := s.selected(v, raw)
 	if err != nil {
 		return nil, err
 	}
 	g := s.design.Row("LifeObjectGroupTable", o.ID)
-	if num(g, 7) == 0 || v.Counts[o.ID] <= num(g, 10) {
+	if num(g, 7) == 0 || !removeMinimum && v.Counts[o.ID] <= num(g, 10) {
 		return nil, fmt.Errorf("%w: object %d cannot be removed (editable=%d, placed %d, minimum %d)", ErrInvalid, o.ID, num(g, 7), v.Counts[o.ID], num(g, 10))
 	}
 	bundle, err := s.grant(v, o.Refund)

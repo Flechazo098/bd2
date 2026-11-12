@@ -1,14 +1,13 @@
 package battle
 
 import (
+	"bd2server/internal/common/versionconfig"
 	"bd2server/internal/server/domain/command"
 	"bd2server/internal/server/protocol/wire"
 	"bd2server/internal/server/storage/stateio"
 	"bytes"
 	"encoding/base64"
 	"errors"
-	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -205,11 +204,14 @@ func TestStartupRestoreBindsActualLoginBeforeBattleRequests(t *testing.T) {
 }
 
 func TestRecordedActionsAndBestStatisticsPersistForBothBossModes(t *testing.T) {
-	_, file, _, _ := runtime.Caller(0)
-	root := filepath.Clean(filepath.Join(filepath.Dir(file), "../../../../../data/resources/GameData"))
+	versions, err := versionconfig.Find()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := versions.Resolve("data/resources/GameData")
 	ctx := command.Context{Identity: command.Identity{SessionID: "s"}, State: stateio.NewMemory()}
 	for _, scenario := range []struct{ mode, monster, team uint64 }{{8, 10001, 1}, {23, 97000, 0}} {
-		s := NewService(root, "20261008155037", nil)
+		s := NewService(root, versions.GameDataVersion, nil)
 		char := wire.AppendVarint(nil, 1, 300)
 		team := wire.AppendBytes(wire.AppendVarint(nil, 1, scenario.team), 2, char)
 		history := wire.AppendBytes(nil, 1, team)
@@ -231,7 +233,7 @@ func TestRecordedActionsAndBestStatisticsPersistForBothBossModes(t *testing.T) {
 		if _, _, _, err := s.Handle(ctx, "/BattleRecordSave", req); err != nil {
 			t.Fatal(err)
 		}
-		s = NewService(root, "20261008155037", nil)
+		s = NewService(root, versions.GameDataVersion, nil)
 		query := wire.AppendVarint(wire.AppendVarint(packet(2), 2, scenario.mode), 3, scenario.monster)
 		_, body, _, err := s.Handle(ctx, "/BattleRecordInfo", query)
 		if err != nil || value(body, 4) != 900 || !bytes.Equal(one(body, 3), history) {
@@ -245,7 +247,7 @@ func TestRecordedActionsAndBestStatisticsPersistForBothBossModes(t *testing.T) {
 		if err = s.saveStatistics(ctx, scenario.mode, wire.AppendBytes(nil, 1, wire.AppendVarint(wire.AppendVarint(nil, 1, 300), 2, 100))); err != nil {
 			t.Fatal(err)
 		}
-		s = NewService(root, "20261008155037", nil)
+		s = NewService(root, versions.GameDataVersion, nil)
 		_, body, _, err = s.Handle(ctx, "/BattleStatisticsInfo", wire.AppendVarint(packet(3), 2, scenario.mode))
 		if err != nil || !bytes.Equal(one(body, 1), stats) {
 			t.Fatalf("a lower damage run erased best statistics: %x %v", body, err)

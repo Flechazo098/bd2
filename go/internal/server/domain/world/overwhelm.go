@@ -32,7 +32,7 @@ func (s *Service) AttachOverwhelmDesign(source *gamedata.Source) error {
 
 func (s *Service) validateOverwhelmQuest(ctx command.Context, pack, quest int, values []uint64, targets []overwhelmedMonster) error {
 	if s.overwhelmQuest == nil {
-		return fmt.Errorf("world: overwhelm quest rules missing")
+		return fmt.Errorf("world: overwhelm quest rules missing: pack=%d quest=%d values=%v target_count=%d", pack, quest, values, len(targets))
 	}
 	r, e := s.overwhelmQuest(pack, quest)
 	if e != nil {
@@ -70,7 +70,7 @@ func (s *Service) validateOverwhelmQuest(ctx command.Context, pack, quest int, v
 		old = uint64(p.Values[0])
 	}
 	if gain == 0 || len(values) != 1 || values[0] != old+gain {
-		return fmt.Errorf("world: quest does not match overwhelmed monsters")
+		return fmt.Errorf("world: quest does not match overwhelmed monsters: pack=%d quest=%d map=%d rule_type=%d rule_targets=%v requested_values=%v previous_value=%d calculated_gain=%d expected_value=%d target_count=%d", pack, quest, mapID, r.Type, r.Targets, values, old, gain, old+gain, len(targets))
 	}
 	return nil
 }

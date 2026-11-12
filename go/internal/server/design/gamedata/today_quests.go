@@ -32,7 +32,7 @@ func LoadTodayQuests(root, version string) (*TodayQuestCatalog, error) {
 	if err = db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&defaults); err != nil {
 		return nil, err
 	}
-	for field, dst := range map[int]*int{110: &c.AchievementScore, 111: &c.Limit, 112: &c.PostCount} {
+	for field, dst := range map[int]*int{GameDefaultTodayQuestAchievementScore: &c.AchievementScore, GameDefaultTodayQuestLimitCount: &c.Limit, GameDefaultTodayQuestPackPostCount: &c.PostCount} {
 		v, e := optionalScalar(defaults, field)
 		if e != nil || v == 0 || v > 2147483647 {
 			return nil, fmt.Errorf("gamedata: invalid today defaults %d", field)

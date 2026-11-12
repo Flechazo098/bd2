@@ -15,7 +15,8 @@ import (
 // Current official PackageUI148.prefab uses BundleGroupPackageUI, whose
 // per-product buttons only check availability and that product's own limit.
 // Its contentsGroup91 sort3 product236 can be bought before sort2 product235.
-// PackageUI132 uses BundleGroupRelayPackageUI and does enforce stage order.
+// BundleGroupRelayPackageUI does enforce stage order; 2.38.11 GameData sells no
+// relay package, so the same contents group is laid out as one to check it.
 func TestIndependentCashPackageCanBeBoughtBeforeEarlierDisplayItems(t *testing.T) {
 	g := profileGameplay(t)
 	profileGrant(g, gamedata.Reward{Type: 2, Count: 1000000})
@@ -53,17 +54,23 @@ func TestIndependentCashPackageCanBeBoughtBeforeEarlierDisplayItems(t *testing.T
 	assertPurchase()
 	g.reopen()
 	assertPurchase()
-	// A real relay's later stage remains unavailable; no quote or debit is
+	// A relay's later stage remains unavailable; no quote or debit is
 	// attempted until its predecessor is owned.
+	relayed := append([]gamedata.CashPackageDesign(nil), g.factory.design.cashDesign.Packages...)
 	var relay gamedata.CashPackageDesign
-	for _, pack := range g.factory.design.cashDesign.Packages {
-		if pack.ResourceName == "PackageUI132" && pack.ContentsSortID == 2 {
-			relay = pack
-			break
+	for i := range relayed {
+		if relayed[i].ResourceName == "PackageUI148" {
+			relayed[i].Sequential = true
+			if relayed[i].ContentsSortID == 2 {
+				relay = relayed[i]
+			}
 		}
 	}
 	if relay.ID == 0 {
-		t.Fatal("official relay fixture absent")
+		t.Fatal("contents group 91 sort 2 absent")
+	}
+	if err := g.owner.assembly.cashService.AttachPackageRules(relayed); err != nil {
+		t.Fatal(err)
 	}
 	relayLine := wire.AppendVarint(wire.AppendVarint(wire.AppendVarint(nil, 1, relay.ID), 2, relay.SaleGroup), 3, 1)
 	failure := g.execute(g.request("/CashShopBuy", wire.AppendBytes(wire.AppendVarint(nil, 3, relay.GroupID), 4, relayLine)), true)

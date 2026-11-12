@@ -1,6 +1,8 @@
 package battle
 
 import (
+	"encoding/binary"
+
 	"bd2server/internal/server/design/gamedata"
 	"bd2server/internal/server/domain/command"
 	"bd2server/internal/server/protocol/wire"
@@ -33,11 +35,16 @@ func (s *Service) records(ctx command.Context, path string, request []byte) (int
 	if err != nil {
 		return 0, nil, true, err
 	}
+	if path == "/BattleRecordCodeInfo" || path == "/BattleRecordCodeCreate" || path == "/BattleRecordCodeHistoryDelete" {
+		return s.recordCode(ctx, path, request, mode, content, key)
+	}
 	if path == "/BattleRecordInfo" {
 		if raw == nil {
 			raw = wire.AppendVarint(nil, 1, mode)
 			raw = wire.AppendVarint(raw, 2, content)
 			raw = wire.AppendBytes(raw, 3, nil)
+		} else if raw, err = currentRecord(raw); err != nil {
+			return 650, nil, true, err
 		}
 		return 650, raw, true, nil
 	}
@@ -56,7 +63,85 @@ func (s *Service) records(ctx command.Context, path string, request []byte) (int
 		damage = best
 	}
 	out = wire.AppendVarint(out, 4, damage)
+	out = wire.AppendVarint(out, recordLayoutField, recordLayout)
+	// A new record needs a new code; codes already shared keep their snapshot.
+	codes, err := recordCodes(raw)
+	if err != nil {
+		return 651, nil, true, err
+	}
+	if out, err = withCodes(out, "", codes); err != nil {
+		return 651, nil, true, err
+	}
 	return 651, nil, true, ctx.State.PutEntry("battle", "records", key, out)
+}
+
+// Stored records carry a server-private layout marker. Records saved before
+// 2.38.11 numbered RecordDeckCostumeInfo potential_id 3 and burst_level 4; the
+// current client reads burst_level 3 and potential_id 4.
+const (
+	recordLayoutField = 100
+	recordLayout      = 2
+)
+
+// currentRecord returns a stored BattleRecordInfoResponse in the current
+// client layout without the private marker.
+func currentRecord(raw []byte) ([]byte, error) {
+	legacy := value(raw, recordLayoutField) != recordLayout
+	var out []byte
+	err := wire.Walk(raw, func(f wire.Field) error {
+		switch {
+		case f.Number == recordLayoutField:
+		case f.Number == 3 && f.Type == 2 && legacy:
+			history, err := nested(f.Value, func(team []byte) ([]byte, error) {
+				return nested(team, func(char []byte) ([]byte, error) {
+					return nested(char, func(costume []byte) ([]byte, error) {
+						return renumber(costume, map[int]int{3: 4, 4: 3})
+					}, 7)
+				}, 2)
+			}, 1)
+			if err != nil {
+				return err
+			}
+			out = wire.AppendBytes(out, 3, history)
+		default:
+			out = append(out, raw[f.Start:f.End]...)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// nested rewrites every length-delimited field number with rewrite and keeps
+// all other fields byte-for-byte.
+func nested(data []byte, rewrite func([]byte) ([]byte, error), number int) ([]byte, error) {
+	var out []byte
+	err := wire.Walk(data, func(f wire.Field) error {
+		if f.Number != number || f.Type != 2 {
+			out = append(out, data[f.Start:f.End]...)
+			return nil
+		}
+		value, err := rewrite(f.Value)
+		out = wire.AppendBytes(out, number, value)
+		return err
+	})
+	return out, err
+}
+
+// renumber moves fields to new numbers with their wire type and payload intact.
+func renumber(data []byte, numbers map[int]int) ([]byte, error) {
+	var out []byte
+	err := wire.Walk(data, func(f wire.Field) error {
+		next, moved := numbers[f.Number]
+		if !moved {
+			out = append(out, data[f.Start:f.End]...)
+			return nil
+		}
+		_, tag := binary.Uvarint(data[f.Start:])
+		out = binary.AppendUvarint(out, uint64(next<<3|f.Type))
+		out = append(out, data[f.Start+tag:f.End]...)
+		return nil
+	})
+	return out, err
 }
 
 func validateRecord(history []byte, mode uint64) error {

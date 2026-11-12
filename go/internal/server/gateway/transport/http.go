@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"bd2server/internal/common/i18n"
+	"bd2server/internal/common/logging"
 	"bd2server/internal/server/domain/notice"
 	"bd2server/internal/server/gateway/authconfig"
 	"bd2server/internal/server/gateway/bootstrap"
@@ -373,44 +374,46 @@ func (h HTTP) game(w http.ResponseWriter, r *http.Request) {
 		}
 		reply, err := h.Raw.DispatchRaw(r.Context(), path, body, r.Header.Get("Cookie"))
 		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				return
-			}
-			if errors.Is(err, player.ErrMailboxFull) {
-				w.Header().Set("Retry-After", "1")
-				http.Error(w, "player command capacity exhausted", http.StatusServiceUnavailable)
-				return
-			}
-			if errors.Is(err, player.ErrClosed) || errors.Is(err, player.ErrUnavailable) {
-				h.reconnect(w, "player-unavailable")
-				return
-			}
-			if errors.Is(err, stateio.ErrStateRecoveryRequired) {
-				h.logger().Error("account state isolated for recovery", "path", path, "duration_ms", elapsedMilliseconds(started), "error", err)
-				h.reconnect(w, "state-recovery")
-				return
-			}
-			if errors.Is(err, stateio.ErrWriterFenced) {
-				h.logger().Warn("stale server instance fenced", "path", path, "duration_ms", elapsedMilliseconds(started))
-				h.reconnect(w, "fenced")
-				return
-			}
 			if errors.Is(err, ErrGameSessionExpired) {
-				h.logger().Info("game session expired", "path", path, "duration_ms", elapsedMilliseconds(started))
+				h.logRequestError(r.Context(), slog.LevelInfo, "game session expired", path, started, err)
 				w.Header().Set("X-BD2-Session-Expired", "1")
 				w.Header().Set("Cache-Control", "no-store")
 				http.Error(w, "game session expired", http.StatusUnauthorized)
 				return
 			}
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return
+			}
+			if errors.Is(err, player.ErrMailboxFull) {
+				h.logRequestError(r.Context(), slog.LevelWarn, "player command capacity exhausted", path, started, err)
+				w.Header().Set("Retry-After", "1")
+				http.Error(w, "player command capacity exhausted", http.StatusServiceUnavailable)
+				return
+			}
+			if errors.Is(err, player.ErrClosed) || errors.Is(err, player.ErrUnavailable) {
+				h.logRequestError(r.Context(), slog.LevelWarn, "player unavailable; reconnect required", path, started, err)
+				h.reconnect(w, "player-unavailable")
+				return
+			}
+			if errors.Is(err, stateio.ErrStateRecoveryRequired) {
+				h.logRequestError(r.Context(), slog.LevelError, "account state isolated for recovery", path, started, err)
+				h.reconnect(w, "state-recovery")
+				return
+			}
+			if errors.Is(err, stateio.ErrWriterFenced) {
+				h.logRequestError(r.Context(), slog.LevelWarn, "stale server instance fenced", path, started, err)
+				h.reconnect(w, "fenced")
+				return
+			}
 			if errors.Is(err, ErrAccessCredentialInvalid) {
-				h.logger().Info("game access credential rejected", "path", path, "duration_ms", elapsedMilliseconds(started))
+				h.logRequestError(r.Context(), slog.LevelInfo, "game access credential rejected", path, started, err)
 				w.Header().Set("X-BD2-Access-Expired", "1")
 				w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 				w.Header().Set("Cache-Control", "no-store")
 				http.Error(w, "game access credential invalid", http.StatusUnauthorized)
 				return
 			}
-			h.logger().Warn("session packet rejected", "path", path, "duration_ms", elapsedMilliseconds(started), "error", err)
+			h.logRequestError(r.Context(), slog.LevelWarn, "session packet rejected", path, started, err)
 			http.Error(w, "session packet rejected", http.StatusBadRequest)
 			return
 		}
@@ -488,6 +491,12 @@ func (h HTTP) logger() *slog.Logger {
 		return h.Logger
 	}
 	return slog.Default()
+}
+
+func (h HTTP) logRequestError(ctx context.Context, level slog.Level, message, path string, started time.Time, err error) {
+	attrs := []slog.Attr{slog.String("path", path), slog.Float64("duration_ms", elapsedMilliseconds(started))}
+	attrs = append(attrs, logging.ErrorAttributes(err)...)
+	h.logger().LogAttrs(ctx, level, message, attrs...)
 }
 
 func (h HTTP) secureCookies() bool {

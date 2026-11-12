@@ -98,7 +98,7 @@ func value(raw []byte, number int) uint64 { v, _, _ := wire.Varint(raw, number);
 
 func (s *Service) Handle(ctx command.Context, path string, request []byte) (resultCode int, resultBody []byte, wasHandled bool, returnedError error) {
 	switch path {
-	case "/BattleEnter", "/BattleStart", "/BattleRetry", "/BattleVerifyState", "/BattleEnd", "/BattleEndTest", "/BattleExit", "/BattlePhaseChange", "/BattleResume", "/BattleGiveUp", "/BattleRetryPreviousTurn", "/BattleRecordInfo", "/BattleRecordSave", "/BattleStatisticsInfo":
+	case "/BattleEnter", "/BattleStart", "/BattleRetry", "/BattleVerifyState", "/BattleEnd", "/BattleEndTest", "/BattleExit", "/BattlePhaseChange", "/BattleResume", "/BattleGiveUp", "/BattleRetryPreviousTurn", "/BattleRecordInfo", "/BattleRecordSave", "/BattleStatisticsInfo", "/BattleRecordCodeInfo", "/BattleRecordCodeCreate", "/BattleRecordCodeHistoryDelete":
 	default:
 		return 0, nil, false, nil
 	}
@@ -130,7 +130,7 @@ func (s *Service) Handle(ctx command.Context, path string, request []byte) (resu
 		return 0, nil, true, fmt.Errorf("battle: request too large")
 	}
 	var receiptKey string
-	if ctx.State != nil && path != "/BattleResume" && path != "/BattleStatisticsInfo" && path != "/BattleRecordInfo" {
+	if ctx.State != nil && path != "/BattleResume" && path != "/BattleStatisticsInfo" && path != "/BattleRecordInfo" && path != "/BattleRecordCodeInfo" {
 		receiptKey = fmt.Sprintf("%s:%s:%d", ctx.SessionID, path, value(request, 1))
 		raw, exists, e := ctx.State.LoadEntry("battle", "replies", receiptKey)
 		if e != nil {
@@ -166,7 +166,7 @@ func (s *Service) Handle(ctx command.Context, path string, request []byte) (resu
 				response, err = abandon.AbandonBattle(ctx, before.EnterReceipt)
 			}
 		}
-	case "/BattleRecordInfo", "/BattleRecordSave", "/BattleStatisticsInfo":
+	case "/BattleRecordInfo", "/BattleRecordSave", "/BattleStatisticsInfo", "/BattleRecordCodeInfo", "/BattleRecordCodeCreate", "/BattleRecordCodeHistoryDelete":
 		return s.records(ctx, path, request)
 	default:
 		code, response, handled, err = s.handle(ctx, path, request)

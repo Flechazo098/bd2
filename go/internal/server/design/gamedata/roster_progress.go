@@ -41,12 +41,12 @@ func LoadRosterProgressDesign(root, version string) (*RosterProgressDesign, erro
 	if err = db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&raw); err != nil {
 		return nil, err
 	}
-	d.PartnerMaximum, err = optionalScalar(raw, 87)
+	d.PartnerMaximum, err = optionalScalar(raw, GameDefaultPartnerLikabilityMax)
 	if err != nil || d.PartnerMaximum == 0 {
 		return nil, fmt.Errorf("gamedata: invalid partner maximum")
 	}
-	d.WinPoint, _ = optionalScalar(raw, 123)
-	d.LosePoint, _ = optionalScalar(raw, 65)
+	d.WinPoint, _ = optionalScalar(raw, GameDefaultWinLikabilityPoint)
+	d.LosePoint, _ = optionalScalar(raw, GameDefaultLoseLikabilityPoint)
 	read := func(table string, visit func([]byte) error) error { return readCashMetadata(db, table, visit) }
 	rewards := func(raw []byte, count, id, typ int) ([]Reward, error) {
 		a, e := packedInts(raw, count)

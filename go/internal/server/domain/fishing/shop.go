@@ -164,7 +164,6 @@ func (s *Service) shop(ctx command.Context, path string, req []byte, n *snapshot
 	}
 	var rewards []gamedata.Reward
 	seen := map[uint64]bool{}
-	var removed []uint64
 	err := wire.Walk(req, func(f wire.Field) error {
 		if f.Number != 2 {
 			return nil
@@ -202,13 +201,12 @@ func (s *Service) shop(ctx command.Context, path string, req []byte, n *snapshot
 			return e
 		}
 		rewards = append(rewards, gamedata.Reward{Type: num(r, 7), ID: num(r, 6), Count: price})
-		removed = append(removed, index)
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if len(removed) == 0 {
+	if len(seen) == 0 {
 		return nil, fmt.Errorf("fishing: empty sale")
 	}
 	bundle, err := s.economy.Apply(ctx, "fishing:"+key, nil, rewards)
@@ -216,9 +214,6 @@ func (s *Service) shop(ctx command.Context, path string, req []byte, n *snapshot
 		return nil, err
 	}
 	n.Fish = deleteItems(n.Fish, seen)
-	for _, index := range removed {
-		bundle = wire.AppendBytes(bundle, 11, fishWire(Item{Index: index}))
-	}
 	return wire.AppendBytes(nil, 1, bundle), nil
 }
 func deleteItems(items []Item, seen map[uint64]bool) []Item {

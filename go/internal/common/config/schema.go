@@ -23,7 +23,8 @@ const (
 // Schema describes a document for generic editors. Generic constraints
 // (options, ranges, uniqueness and map keys) are enforced by Check, so a
 // document states each such rule once; cross-field rules remain in the
-// document's own validation function.
+// document's own validation function. Presentation text uses catalog keys,
+// resolved by the editor; technical placeholders may remain literal.
 type Schema struct {
 	Title    string    `json:"title"`
 	Summary  string    `json:"summary,omitempty"`

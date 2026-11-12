@@ -1,11 +1,11 @@
 package pvp
 
 import (
+	"bd2server/internal/common/util"
 	"bd2server/internal/server/design/gamedata"
 	"bd2server/internal/server/domain/command"
 	party "bd2server/internal/server/domain/roster/formation"
 	"bd2server/internal/server/protocol/wire"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -24,7 +24,7 @@ type Rules struct {
 }
 
 func NewRules(d *gamedata.PvpDesign, seasons []Season, policy ScorePolicy) (*Rules, error) {
-	if d == nil || d.Presets == nil || policy == nil || len(seasons) == 0 {
+	if d == nil || d.Presets == nil || d.MirrorPresets[0] == nil || d.MirrorPresets[1] == nil || policy == nil || len(seasons) == 0 {
 		return nil, fmt.Errorf("pvp: incomplete rules")
 	}
 	seen := map[string]bool{}
@@ -40,7 +40,7 @@ func NewRules(d *gamedata.PvpDesign, seasons []Season, policy ScorePolicy) (*Rul
 				return nil, err
 			}
 		case Colosseum:
-			for _, kind := range []uint64{1, 2, 4, 9, 11, 13, 14, 15, 26, 30, 31} {
+			for _, kind := range []uint64{1, 2, 3, 4, 9, 11, 13, 14, 15, 26, 30, 31} {
 				values, err := d.ColosseumRule(s.ID, kind)
 				if err != nil || len(values) == 0 && kind != 30 && kind != 31 {
 					return nil, fmt.Errorf("pvp: incomplete colosseum season %d rule %d", s.ID, kind)
@@ -102,6 +102,8 @@ type state struct {
 	Version     int
 	Modes       map[Mode]*modeState
 	PresetSlots uint64
+	// MirrorPresetSlots are the PvP attack and defense preset slot counts.
+	MirrorPresetSlots [2]uint64
 }
 type Service struct {
 	preparation func(command.Context, Mode, string, PublishedSnapshot, []byte) error
@@ -130,6 +132,12 @@ func Open(ctx command.Context, rules *Rules, profile Profile, source Source, bui
 	if raw != nil {
 		if err := json.Unmarshal(raw, &s.state); err != nil || s.state.Version != 1 || s.state.Modes == nil {
 			return nil, fmt.Errorf("pvp: invalid player state")
+		}
+	}
+	for side, d := range rules.Design.MirrorPresets {
+		// States saved before 2.38.11 start with the design's free slots.
+		if s.state.MirrorPresetSlots[side] == 0 {
+			s.state.MirrorPresetSlots[side] = d.BaseCount
 		}
 	}
 	for _, mode := range []Mode{Mirror, Colosseum} {
@@ -278,11 +286,11 @@ func publish(ctx command.Context, id, topic string, payload any) error {
 	return ctx.Publish(command.Event{ID: id, Topic: topic, Payload: raw})
 }
 func randomID() (uint64, error) {
-	var b [8]byte
-	if _, e := rand.Read(b[:]); e != nil {
-		return 0, e
+	value, err := util.RandomUint64N(math.MaxInt64)
+	if err != nil {
+		return 0, err
 	}
-	return binary.LittleEndian.Uint64(b[:])&math.MaxInt64 | 1, nil
+	return value + 1, nil
 }
 func cloneSnapshot(p PublishedSnapshot) PublishedSnapshot {
 	p.Snapshot.FullDeck = append([]byte(nil), p.Snapshot.FullDeck...)

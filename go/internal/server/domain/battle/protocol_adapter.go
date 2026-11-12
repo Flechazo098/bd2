@@ -53,11 +53,12 @@ func (s *Service) handle(ctx command.Context, path string, request []byte) (int,
 		next := state.Phases[state.Phase+1]
 		response := wire.AppendVarint(nil, 1, next.GroupID)
 		response = wire.AppendVarint(response, 2, next.ID)
+		// The client starts the next phase at TurnCount + 1.
+		response = wire.AppendVarint(response, 6, state.Round)
 		response = wire.AppendVarint(response, 8, next.DeckID)
 		// The local engine does not simulate combat. With verification disabled
 		// and no battle_result the client explicitly preserves its blue team;
 		// fabricating a verified result would overwrite HP, SP and action state.
-		// Dynamic official turn/SP values are not available in this request.
 		state.Phase++
 		state.Index, state.Deck, state.PhaseStarted = next.DeckID, next.DeckID, false
 		state.PhaseSeq, state.PhaseReply = seq, append([]byte(nil), response...)

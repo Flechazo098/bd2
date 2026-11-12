@@ -38,15 +38,26 @@ type AvatarService struct {
 	design  *gamedata.AvatarProfileDesign
 	source  AvatarSource
 	economy AvatarEconomy
+	tickets *assets.ContentTickets
 }
 
 func OpenAvatar(ctx command.Context, store stateio.Store, d *gamedata.AvatarProfileDesign, source AvatarSource, economy AvatarEconomy) (*AvatarService, error) {
 	if store == nil || d == nil || source == nil || economy == nil {
 		return nil, fmt.Errorf("avatar: missing design or player dependencies")
 	}
-	s := &AvatarService{store, d, source, economy}
+	s := &AvatarService{store: store, design: d, source: source, economy: economy}
 	_, err := s.load(ctx)
 	return s, err
+}
+
+func (s *AvatarService) AttachContentTickets(tickets *assets.ContentTickets) { s.tickets = tickets }
+
+func (s *AvatarService) ReconcileUnlockTickets(ctx command.Context) ([]byte, error) {
+	state, err := s.load(ctx)
+	if err != nil || !state.FirstChosen || s.tickets == nil {
+		return nil, err
+	}
+	return s.tickets.EnsureAll(ctx, s.design.InitialUnlockTickets)
 }
 func (s *AvatarService) load(ctx command.Context) (avatarState, error) {
 	var state avatarState
@@ -287,9 +298,6 @@ func (s *AvatarService) buy(ctx command.Context, st *avatarState, products []ava
 			rewards = append(rewards, r)
 		}
 		if firstSelection {
-			for _, id := range s.design.InitialUnlockTickets {
-				rewards = append(rewards, gamedata.Reward{Type: 19, ID: id, Count: 1})
-			}
 			st.FirstChosen = true
 		}
 	}
@@ -318,6 +326,11 @@ func (s *AvatarService) buy(ctx command.Context, st *avatarState, products []ava
 	if err = s.save(ctx, *st); err != nil {
 		return nil, err
 	}
+	unlock, err := s.ReconcileUnlockTickets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bundle = append(bundle, unlock...)
 	if clientPriceRefund.Count != 0 {
 		item := wire.AppendVarint(nil, 3, clientPriceRefund.Type)
 		if clientPriceRefund.ID != 0 {

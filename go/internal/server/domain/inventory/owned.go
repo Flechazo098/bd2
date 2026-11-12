@@ -163,7 +163,7 @@ func (s *Inventory) All(ctx command.Context) []Item {
 // Consume. Results preserve inventory order and split the final stack exactly.
 func (s *Inventory) SelectMutable(ctx command.Context, itemType, id, count uint64) ([]Item, error) {
 	if itemType == 0 || id == 0 || count == 0 {
-		return nil, errors.New("player: invalid mutable item selection")
+		return nil, fmt.Errorf("player: invalid mutable item selection (type=%d id=%d count=%d)", itemType, id, count)
 	}
 
 	remaining := count
@@ -356,11 +356,11 @@ func (s *Inventory) CanConsume(ctx command.Context, requested []Item) error {
 	}
 	for _, want := range requested {
 		if want.InvenIndex == 0 || want.ID == 0 || want.Type == 0 || want.Count == 0 {
-			return errors.New("player: invalid item consumption")
+			return fmt.Errorf("player: invalid item consumption (index=%d type=%d id=%d count=%d)", want.InvenIndex, want.Type, want.ID, want.Count)
 		}
 		item, ok := remaining[want.InvenIndex]
 		if !ok || item.ID != want.ID || item.Type != want.Type || item.Count < want.Count {
-			return fmt.Errorf("player: item %d consumption mismatch", want.InvenIndex)
+			return fmt.Errorf("player: item %d consumption mismatch (found=%t expected_type=%d expected_id=%d required=%d actual_type=%d actual_id=%d have=%d)", want.InvenIndex, ok, want.Type, want.ID, want.Count, item.Type, item.ID, item.Count)
 		}
 		item.Count -= want.Count
 		remaining[want.InvenIndex] = item
@@ -383,7 +383,7 @@ func (s *Inventory) ConsumeAndRefund(ctx command.Context, requested []Item, refu
 	next := cloneOwnedSnapshot(s.owned)
 	for _, want := range requested {
 		if want.InvenIndex == 0 || want.ID == 0 || want.Type == 0 || want.Count == 0 {
-			return nil, errors.New("player: invalid item consumption")
+			return nil, fmt.Errorf("player: invalid item consumption (index=%d type=%d id=%d count=%d)", want.InvenIndex, want.Type, want.ID, want.Count)
 		}
 		found := -1
 		for i, current := range next.Items {
@@ -393,11 +393,11 @@ func (s *Inventory) ConsumeAndRefund(ctx command.Context, requested []Item, refu
 			}
 		}
 		if found < 0 {
-			return nil, fmt.Errorf("player: item %d is not mutable-owned", want.InvenIndex)
+			return nil, fmt.Errorf("player: item %d is not mutable-owned (type=%d id=%d required=%d)", want.InvenIndex, want.Type, want.ID, want.Count)
 		}
 		current := next.Items[found]
 		if current.ID != want.ID || current.Type != want.Type || current.Count < want.Count {
-			return nil, fmt.Errorf("player: item %d consumption mismatch", want.InvenIndex)
+			return nil, fmt.Errorf("player: item %d consumption mismatch (expected_type=%d expected_id=%d required=%d actual_type=%d actual_id=%d have=%d)", want.InvenIndex, want.Type, want.ID, want.Count, current.Type, current.ID, current.Count)
 		}
 		current.Count -= want.Count
 		if current.Count == 0 {

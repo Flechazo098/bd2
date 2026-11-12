@@ -24,10 +24,10 @@ func (s *Service) AttachWaypointRuntime(ctx command.Context, source *gamedata.So
 				return err
 			}
 			if uint64(current) != pack {
-				return fmt.Errorf("world: waypoint pack is not current")
+				return fmt.Errorf("world: waypoint pack is not current: requested_pack=%d current_pack=%d", pack, current)
 			}
 			if s.battleActive != nil && s.battleActive(ctx) {
-				return fmt.Errorf("world: waypoint travel during battle")
+				return fmt.Errorf("world: waypoint travel during battle: requested_pack=%d current_pack=%d", pack, current)
 			}
 		}
 		return nil

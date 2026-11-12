@@ -101,7 +101,7 @@ func loadFirstGacha(db *sql.DB) (*FirstGachaDesign, error) {
 	if err != nil {
 		return nil, err
 	}
-	first, err := packedInts(defaults, 46)
+	first, err := packedInts(defaults, GameDefaultFirstLimitGachaID)
 	if err != nil || len(first) != 1 || first[0] == 0 {
 		return nil, errors.New("gamedata: missing FirstLimitGachaId")
 	}

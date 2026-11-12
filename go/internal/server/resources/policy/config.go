@@ -54,17 +54,17 @@ var Document = commonconfig.Document[Config]{
 	Base:     func() Config { return Config{} },
 	Decode:   commonconfig.DecodeOptions{DisallowUnknownFields: true, RejectTrailing: true},
 	Schema: commonconfig.Schema{
-		Title:   "客户端资源",
-		Summary: "客户端下载 ServerData 与 GameData 的来源。修改后重启服务端生效；版本号来自 versions.json，不在此配置。",
-		Sections: []commonconfig.Section{{ID: "source", Title: "资源来源", Fields: []commonconfig.Field{
-			{Path: "mode", Kind: commonconfig.KindString, Label: "模式", Options: []commonconfig.Option{
-				{Value: ModeOfficial, Label: "官方 CDN", Help: "使用当前版本的官方资源地址。"},
-				{Value: ModeServer, Label: "自建资源源", Help: "从服主提供的静态 CDN 或缓存反代下载。"},
+		Title:   "config.resources.title",
+		Summary: "config.resources.summary",
+		Sections: []commonconfig.Section{{ID: "source", Title: "config.resources.section.source.title", Fields: []commonconfig.Field{
+			{Path: "mode", Kind: commonconfig.KindString, Label: "config.resources.field.mode.label", Options: []commonconfig.Option{
+				{Value: ModeOfficial, Label: "config.resources.field.mode.option.official.label", Help: "config.resources.field.mode.option.official.help"},
+				{Value: ModeServer, Label: "config.resources.field.mode.option.server.label", Help: "config.resources.field.mode.option.server.help"},
 			}},
-			{Path: "server_data_url", Kind: commonconfig.KindString, Label: "ServerData 地址", Format: "url", Placeholder: OfficialServerDataURL,
-				When: &commonconfig.Condition{Path: "mode", In: []any{ModeServer}}, Help: "绝对 HTTP(S) 地址，末尾不带斜杠；除回环地址外必须使用 HTTPS。"},
-			{Path: "game_data_url", Kind: commonconfig.KindString, Label: "GameData 地址", Format: "url", Placeholder: OfficialGameDataURL,
-				When: &commonconfig.Condition{Path: "mode", In: []any{ModeServer}}, Help: "绝对 HTTP(S) 地址，末尾不带斜杠；除回环地址外必须使用 HTTPS。"},
+			{Path: "server_data_url", Kind: commonconfig.KindString, Label: "config.resources.field.server_data_url.label", Format: "url", Placeholder: OfficialServerDataURL,
+				When: &commonconfig.Condition{Path: "mode", In: []any{ModeServer}}, Help: "config.resources.field.server_data_url.help"},
+			{Path: "game_data_url", Kind: commonconfig.KindString, Label: "config.resources.field.game_data_url.label", Format: "url", Placeholder: OfficialGameDataURL,
+				When: &commonconfig.Condition{Path: "mode", In: []any{ModeServer}}, Help: "config.resources.field.game_data_url.help"},
 		}}},
 	},
 	Rules: rules,

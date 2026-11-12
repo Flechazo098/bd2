@@ -78,7 +78,7 @@ func Serve(args []string) (serveErr error) {
 	if err := lockServerState(c.stateDirectory, c.gameRules.Story.StartPackID); err != nil {
 		return err
 	}
-	c.gameFile.Lock(commonconfig.Lock{Path: "story.start_pack_id", Value: c.gameRules.Story.StartPackID, Reason: "首次初始化后已永久保存于服务器状态，不能再更改"})
+	c.gameFile.Lock(commonconfig.Lock{Path: "story.start_pack_id", Value: c.gameRules.Story.StartPackID, Reason: "config.game.lock.story.start_pack_id"})
 	shared, err := openSharedRuntime(context.Background(), c, design)
 	if err != nil {
 		return err
@@ -179,13 +179,11 @@ func Serve(args []string) (serveErr error) {
 		ClientAllowed:     compatibility.allowed,
 		UpdateFingerprint: func() []byte { return compatibility.envelope },
 		Compatibility: func() any {
-			minimum := c.versions.MinimumPlugins.ByID()
-			delete(minimum, "capture_environment")
 			return map[string]any{
 				"server_version": c.versions.ServerVersion, "game_version": c.versions.GameVersion,
 				"bundle_version": c.versions.BundleVersion, "game_data_version": c.versions.GameDataVersion,
 				"fingerprint": compatibility.summary(), "fingerprint_url": "/client/update-fingerprint",
-				"minimum_plugins": minimum, "maintenance_at": updater.MaintenanceStart(), "logins_closed": loginsClosed(0) != "",
+				"minimum_plugins": c.versions.MinimumPlugins.ByID(), "maintenance_at": updater.MaintenanceStart(), "logins_closed": loginsClosed(0) != "",
 			}
 		},
 	}.Handler()

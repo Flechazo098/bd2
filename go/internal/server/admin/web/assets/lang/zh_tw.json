@@ -515,5 +515,18 @@
   "config.game.section.spine_recording.title": "互動錄製",
   "config.game.section.spine_recording.help": "儲存玩家的互動立繪操作記錄，供原生客戶端重播。修改後重新啟動伺服器生效。",
   "config.game.field.spine_recording.download_base_url.label": "錄製下載基礎 URL",
-  "config.game.field.spine_recording.download_base_url.help": "留空使用本服位址。自訂位址須反向代理至本服的 /client/spine-recordings/；系統會在其後附加錄製路徑與存取憑證。公網須使用 HTTPS。"
+  "config.game.field.spine_recording.download_base_url.help": "留空使用本服位址。自訂位址須反向代理至本服的 /client/spine-recordings/；系統會在其後附加錄製路徑與存取憑證。公網須使用 HTTPS。",
+  "console.players.local": "本機玩家",
+  "config.authentication.field.providers.key.discord.label": "Discord",
+  "config.authentication.field.providers.key.google.label": "Google",
+  "config.updates.field.countdown_minutes.help": "0 表示立即維護；否則至少 5 分鐘，掛機玩家的用戶端每 3 分鐘才查詢一次伺服器。",
+  "config.dev-tools.title": "開發覆寫",
+  "config.dev-tools.section.format.title": "格式",
+  "config.dev-tools.field.version.label": "格式版本",
+  "config.dev-tools.field.accounts.label": "帳號",
+  "config.dev-tools.field.accounts.*.items.label": "物品",
+  "config.dev-tools.field.accounts.*.items.unlimited_stacks.label": "不限物品堆疊",
+  "config.problem.message.update_interval": "檢查間隔至少 10m，例如 6h。",
+  "config.problem.message.update_countdown": "倒數計時須為 0（立即維護）或至少 5 分鐘。",
+  "config.problem.message.update_method": "部署方式必須是 native、docker 或 none。"
 }

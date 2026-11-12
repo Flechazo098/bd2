@@ -8,6 +8,16 @@ import (
 // gradePool conditions the actual nested weighted distribution on one grade.
 // Exact rational path weights preserve branches with different child totals.
 func (g RegularGacha) gradePool(grade uint64) ([]WeightedCostume, error) {
+	return g.conditionedPool(func(id uint64) (bool, error) {
+		actual, ok := g.Grades[id]
+		if !ok || actual < 3 || actual > 5 {
+			return false, errors.New("gamedata: costume grade unavailable")
+		}
+		return actual == grade, nil
+	})
+}
+
+func (g RegularGacha) conditionedPool(include func(uint64) (bool, error)) ([]WeightedCostume, error) {
 	weights := map[uint64]*big.Rat{}
 	var walk func([]WeightedCostume, *big.Rat) error
 	walk = func(pool []WeightedCostume, path *big.Rat) error {
@@ -29,11 +39,11 @@ func (g RegularGacha) gradePool(grade uint64) ([]WeightedCostume, error) {
 				}
 				continue
 			}
-			actual, ok := g.Grades[item.ID]
-			if !ok || actual < 3 || actual > 5 {
-				return errors.New("gamedata: costume grade unavailable")
+			matched, err := include(item.ID)
+			if err != nil {
+				return err
 			}
-			if actual == grade {
+			if matched {
 				if weights[item.ID] == nil {
 					weights[item.ID] = new(big.Rat)
 				}

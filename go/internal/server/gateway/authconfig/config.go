@@ -61,30 +61,30 @@ var Document = commonconfig.Document[Config]{
 	Base:     func() Config { return Config{} },
 	Decode:   commonconfig.DecodeOptions{DisallowUnknownFields: true, RejectTrailing: true},
 	Schema: commonconfig.Schema{
-		Title:   "登录与认证",
-		Summary: "玩家登录方式。修改后重启服务端生效；密钥只从环境变量读取，不写入此文件。",
+		Title:   "config.authentication.title",
+		Summary: "config.authentication.summary",
 		Sections: []commonconfig.Section{
-			{ID: "mode", Title: "认证模式", Fields: []commonconfig.Field{
-				{Path: "mode", Kind: commonconfig.KindString, Label: "模式", Options: []commonconfig.Option{
-					{Value: "local", Label: "本地单人", Help: "无需登录，只有一个本地玩家。"},
-					{Value: "oauth", Label: "OAuth 联机", Help: "玩家通过 Discord 或 Google 登录，服务器可供多人使用。"},
+			{ID: "mode", Title: "config.authentication.section.mode.title", Fields: []commonconfig.Field{
+				{Path: "mode", Kind: commonconfig.KindString, Label: "config.authentication.field.mode.label", Options: []commonconfig.Option{
+					{Value: "local", Label: "config.authentication.field.mode.option.local.label", Help: "config.authentication.field.mode.option.local.help"},
+					{Value: "oauth", Label: "config.authentication.field.mode.option.oauth.label", Help: "config.authentication.field.mode.option.oauth.help"},
 				}},
-				{Path: "public_url", Kind: commonconfig.KindString, Label: "公开地址", Format: "origin", Placeholder: "https://game.example.com", When: oauth,
-					Help: "玩家和 OAuth 回调访问的根地址，不带路径；除 localhost 外必须使用 HTTPS。"},
-				{Path: "master_key_env", Kind: commonconfig.KindString, Label: "主密钥环境变量", Format: "env", When: oauth,
-					Help: "该环境变量须为 base64 编码的 32 字节密钥，用于加密登录数据。"},
+				{Path: "public_url", Kind: commonconfig.KindString, Label: "config.authentication.field.public_url.label", Format: "origin", Placeholder: "https://game.example.com", When: oauth,
+					Help: "config.authentication.field.public_url.help"},
+				{Path: "master_key_env", Kind: commonconfig.KindString, Label: "config.authentication.field.master_key_env.label", Format: "env", When: oauth,
+					Help: "config.authentication.field.master_key_env.help"},
 			}},
-			{ID: "providers", Title: "登录提供方", Help: "回调地址为 公开地址/auth/<提供方>/callback。", Fields: []commonconfig.Field{
-				{Path: "providers", Kind: commonconfig.KindMap, Label: "启用的提供方", When: oauth, Keys: []commonconfig.Option{
-					{Value: "discord", Label: "Discord"}, {Value: "google", Label: "Google"},
+			{ID: "providers", Title: "config.authentication.section.providers.title", Help: "config.authentication.section.providers.help", Fields: []commonconfig.Field{
+				{Path: "providers", Kind: commonconfig.KindMap, Label: "config.authentication.field.providers.label", When: oauth, Keys: []commonconfig.Option{
+					{Value: "discord", Label: "config.authentication.field.providers.key.discord.label"}, {Value: "google", Label: "config.authentication.field.providers.key.google.label"},
 				}},
-				{Path: "providers.*.client_id", Kind: commonconfig.KindString, Label: "Client ID", When: oauth},
-				{Path: "providers.*.client_secret_env", Kind: commonconfig.KindString, Label: "Client secret 环境变量", Format: "env", When: oauth},
+				{Path: "providers.*.client_id", Kind: commonconfig.KindString, Label: "config.authentication.field.providers.*.client_id.label", When: oauth},
+				{Path: "providers.*.client_secret_env", Kind: commonconfig.KindString, Label: "config.authentication.field.providers.*.client_secret_env.label", Format: "env", When: oauth},
 			}},
-			{ID: "session", Title: "会话时长", Help: "使用 Go 时长格式，例如 15m、720h。留空使用默认值。", Fields: []commonconfig.Field{
-				{Path: "session.access_ttl", Kind: commonconfig.KindString, Label: "访问令牌有效期", Format: "duration", Placeholder: "15m", Advanced: true},
-				{Path: "session.refresh_ttl", Kind: commonconfig.KindString, Label: "刷新令牌有效期", Format: "duration", Placeholder: "720h", Advanced: true},
-				{Path: "session.device_transaction_ttl", Kind: commonconfig.KindString, Label: "登录事务有效期", Format: "duration", Placeholder: "10m", Advanced: true},
+			{ID: "session", Title: "config.authentication.section.session.title", Help: "config.authentication.section.session.help", Fields: []commonconfig.Field{
+				{Path: "session.access_ttl", Kind: commonconfig.KindString, Label: "config.authentication.field.session.access_ttl.label", Format: "duration", Placeholder: "15m", Advanced: true},
+				{Path: "session.refresh_ttl", Kind: commonconfig.KindString, Label: "config.authentication.field.session.refresh_ttl.label", Format: "duration", Placeholder: "720h", Advanced: true},
+				{Path: "session.device_transaction_ttl", Kind: commonconfig.KindString, Label: "config.authentication.field.session.device_transaction_ttl.label", Format: "duration", Placeholder: "10m", Advanced: true},
 			}},
 		},
 	},

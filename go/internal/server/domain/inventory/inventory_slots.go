@@ -50,11 +50,11 @@ var DevelopmentSettingsDocument = commonconfig.Document[DevelopmentSettings]{
 	},
 	Base:   func() DevelopmentSettings { return DevelopmentSettings{} },
 	Decode: commonconfig.DecodeOptions{DisallowUnknownFields: true, RejectTrailing: true, RejectNull: true},
-	Schema: commonconfig.Schema{Title: "开发覆盖", Sections: []commonconfig.Section{{ID: "format", Title: "格式", Fields: []commonconfig.Field{
-		{Path: "version", Kind: commonconfig.KindInteger, Label: "格式版本", Required: true, Options: []commonconfig.Option{{Value: 3, Label: "3"}}},
-		{Path: "accounts", Kind: commonconfig.KindMap, Label: "账号", Required: true},
-		{Path: "accounts.*.items", Kind: commonconfig.KindMap, Label: "物品", Required: true},
-		{Path: "accounts.*.items.unlimited_stacks", Kind: commonconfig.KindBool, Label: "不限物品堆叠", Required: true},
+	Schema: commonconfig.Schema{Title: "config.dev-tools.title", Sections: []commonconfig.Section{{ID: "format", Title: "config.dev-tools.section.format.title", Fields: []commonconfig.Field{
+		{Path: "version", Kind: commonconfig.KindInteger, Label: "config.dev-tools.field.version.label", Required: true, Options: []commonconfig.Option{{Value: 3, Label: "3"}}},
+		{Path: "accounts", Kind: commonconfig.KindMap, Label: "config.dev-tools.field.accounts.label", Required: true},
+		{Path: "accounts.*.items", Kind: commonconfig.KindMap, Label: "config.dev-tools.field.accounts.*.items.label", Required: true},
+		{Path: "accounts.*.items.unlimited_stacks", Kind: commonconfig.KindBool, Label: "config.dev-tools.field.accounts.*.items.unlimited_stacks.label", Required: true},
 	}}}},
 	Rules: func(settings DevelopmentSettings) commonconfig.Problems {
 		var problems commonconfig.Problems

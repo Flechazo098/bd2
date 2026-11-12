@@ -100,6 +100,11 @@ const (
 	PackManPlayCount              uint64 = 364 // McMiniGamePackManPlayCount
 )
 
+const (
+	DailyOpenEventMissionComplete uint64 = 1001 // McCompletedDailyOpenEventMissionToTargetDay
+	SameGroupEventMissionComplete uint64 = 1002 // McCompletedEventMissionInSameGroupId
+)
+
 // ClientReported lists the UI-only conditions the native client reports
 // itself through MissionUpdate (MissionPassPacket.UpdateMission call sites);
 // no server request observes these actions.

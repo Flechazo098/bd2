@@ -4,6 +4,7 @@
 package missions
 
 import (
+	"bd2server/internal/common/i18n"
 	"bd2server/internal/common/versionconfig"
 	"bd2server/internal/server/design/gamedata"
 	"bd2server/internal/server/domain/command"
@@ -62,6 +63,7 @@ type Service struct {
 	mail      *mail.Service
 	state     snapshot
 	now       func() time.Time
+	language  string
 }
 
 func (s *Service) AttachWallet(ctx command.Context, wallet *assets.Wallet) error {
@@ -73,6 +75,14 @@ func (s *Service) AttachWallet(ctx command.Context, wallet *assets.Wallet) error
 }
 
 func (s *Service) SetClock(now func() time.Time) { s.now = now }
+
+// SetLanguage selects the recipient's game language for newly issued mail.
+func (s *Service) SetLanguage(locale string) {
+	if !i18n.Supported(locale) {
+		locale = i18n.Fallback
+	}
+	s.language = locale
+}
 
 type snapshot struct {
 	Version      string            `json:"version"`
@@ -267,9 +277,9 @@ func (s *Service) rolloverLocked(ctx command.Context) error {
 }
 
 func (s *Service) compensatePeriodLocked(ctx command.Context, groupType uint64, period string, now time.Time) error {
-	label := "日常"
+	periodType := "daily"
 	if groupType == 1 {
-		label = "周常"
+		periodType = "weekly"
 	}
 	for _, key := range s.completedUnclaimedForType(groupType) {
 		rewards := s.design.Missions[key]
@@ -277,8 +287,8 @@ func (s *Service) compensatePeriodLocked(ctx command.Context, groupType uint64, 
 			continue
 		}
 		identity := fmt.Sprintf("expired-mission:%d:%s:%s", groupType, period, missionName(key))
-		title := label + "任务到期补发"
-		body := fmt.Sprintf("%s周期 %s 已结束。任务 %d/%d 已完成但未领取，奖励由系统自动补发。", label, period, key.GroupID, key.ID)
+		title := texts.Translate(s.language, periodType+".mission.title")
+		body := texts.Translate(s.language, periodType+".mission.body", period, key.GroupID, key.ID)
 		if err := s.mail.EnqueueCompensation(ctx, identity, title, body, rewards, now); err != nil {
 			return fmt.Errorf("missions: enqueue expired mission %+v: %w", key, err)
 		}
@@ -289,8 +299,8 @@ func (s *Service) compensatePeriodLocked(ctx command.Context, groupType uint64, 
 			continue
 		}
 		identity := fmt.Sprintf("expired-section:%d:%s:%d", groupType, period, key.ID)
-		title := label + "阶段奖励到期补发"
-		body := fmt.Sprintf("%s周期 %s 已结束。阶段奖励 %d 已达成但未领取，奖励由系统自动补发。", label, period, key.ID)
+		title := texts.Translate(s.language, periodType+".section.title")
+		body := texts.Translate(s.language, periodType+".section.body", period, key.ID)
 		if err := s.mail.EnqueueCompensation(ctx, identity, title, body, rewards, now); err != nil {
 			return fmt.Errorf("missions: enqueue expired section %+v: %w", key, err)
 		}
@@ -466,14 +476,14 @@ func (s *Service) sectionEligible(key gamedata.SectionRewardKey) bool {
 	if section.SectionValue == 0 {
 		return false
 	}
-	var count uint64
+	var completed conditions.CompletionCounts[gamedata.MissionKey]
 	for _, identity := range s.state.Claimed {
 		var group, missionGroup, missionID uint64
 		if _, err := fmt.Sscanf(identity, "mission:%d/%d/%d", &group, &missionGroup, &missionID); err == nil && group == key.GroupType && s.missionActive(gamedata.MissionKey{GroupType: group, GroupID: missionGroup, ID: missionID}) {
-			count++
+			completed.Add(gamedata.MissionKey{GroupType: group, GroupID: missionGroup, ID: missionID}, group)
 		}
 	}
-	return count >= section.SectionValue
+	return completed.Count(key.GroupType) >= section.SectionValue
 }
 
 func (s *Service) claimSections(ctx command.Context, keys []gamedata.SectionRewardKey) ([]assets.Item, error) {
@@ -613,16 +623,16 @@ func (s *Service) forwardCompletions(ctx command.Context, completed map[uint64]u
 // CompletedMissionCount is the number of regular missions of a GroupId whose
 // current-period progress reached its target.
 func (s *Service) CompletedMissionCount(groupID uint64) uint64 {
-	var count uint64
+	var completed conditions.CompletionCounts[gamedata.MissionKey]
 	for key, condition := range s.design.Conditions {
 		if key.GroupType > 1 || key.GroupID != groupID || !s.missionActive(key) {
 			continue
 		}
 		if s.state.Progress[missionName(key)] >= conditions.Target(condition.TargetValue) {
-			count++
+			completed.Add(key, key.GroupID)
 		}
 	}
-	return count
+	return completed.Count(groupID)
 }
 
 func (s *Service) persist(ctx command.Context, next snapshot) error {

@@ -1,0 +1,10 @@
+{
+  "daily.mission.title": "Unclaimed daily mission reward",
+  "daily.mission.body": "The daily period %s has ended. You completed mission %d/%d but did not claim its reward. Your reward has been sent automatically.",
+  "daily.section.title": "Unclaimed daily milestone reward",
+  "daily.section.body": "The daily period %s has ended. You reached milestone %d but did not claim its reward. Your reward has been sent automatically.",
+  "weekly.mission.title": "Unclaimed weekly mission reward",
+  "weekly.mission.body": "The weekly period %s has ended. You completed mission %d/%d but did not claim its reward. Your reward has been sent automatically.",
+  "weekly.section.title": "Unclaimed weekly milestone reward",
+  "weekly.section.body": "The weekly period %s has ended. You reached milestone %d but did not claim its reward. Your reward has been sent automatically."
+}

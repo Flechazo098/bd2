@@ -37,6 +37,7 @@ type Service struct {
 	consumeFieldBuff   func(ctx command.Context, _ string) error
 	externalResume     func(command.Context, uint64, string) ([]byte, error)
 	abandonment        func(command.Context, string) error
+	recordCodes        RecordCodeLookup
 }
 type FieldMonsterRuntime interface {
 	BeginFieldMonsterBattle(ctx command.Context, _ int, _ uint64, _ uint64) (string, bool, error)

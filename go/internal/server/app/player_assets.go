@@ -117,6 +117,9 @@ func (p *playerAssembly) assets(ctx command.Context) error {
 	if err != nil {
 		return fmt.Errorf("load mission state: %w", err)
 	}
+	if p.options.notices != nil {
+		p.missionService.SetLanguage(p.options.notices.Language(ctx.AccountID))
+	}
 	if err := p.missionService.AttachWallet(ctx, p.wallet); err != nil {
 		return fmt.Errorf("attach mission wallet: %w", err)
 	}

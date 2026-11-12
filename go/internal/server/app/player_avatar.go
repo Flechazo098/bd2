@@ -16,6 +16,7 @@ func (p *playerAssembly) avatar(ctx command.Context) error {
 	if err != nil {
 		return fmt.Errorf("open avatar profile: %w", err)
 	}
+	p.avatarService.AttachContentTickets(p.contentCredentials)
 	return p.login.AttachAvatarSelection(p.avatarService)
 }
 func (p *playerAssembly) AvatarItems(ctx command.Context) []assets.Item { return p.ownedItems.All(ctx) }

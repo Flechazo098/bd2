@@ -515,5 +515,18 @@
   "config.game.section.spine_recording.title": "互动录制",
   "config.game.section.spine_recording.help": "保存玩家的互动立绘操作记录，并供原生客户端回放。修改后重启服务端生效。",
   "config.game.field.spine_recording.download_base_url.label": "录制下载基础 URL",
-  "config.game.field.spine_recording.download_base_url.help": "留空使用本服地址。自定义地址须反向代理到本服的 /client/spine-recordings/；系统会在其后追加录制路径和访问凭据。公网须使用 HTTPS。"
+  "config.game.field.spine_recording.download_base_url.help": "留空使用本服地址。自定义地址须反向代理到本服的 /client/spine-recordings/；系统会在其后追加录制路径和访问凭据。公网须使用 HTTPS。",
+  "console.players.local": "本地玩家",
+  "config.authentication.field.providers.key.discord.label": "Discord",
+  "config.authentication.field.providers.key.google.label": "Google",
+  "config.updates.field.countdown_minutes.help": "0 表示立即维护；否则至少 5 分钟，挂机玩家的客户端每 3 分钟才查询一次服务器。",
+  "config.dev-tools.title": "开发覆盖",
+  "config.dev-tools.section.format.title": "格式",
+  "config.dev-tools.field.version.label": "格式版本",
+  "config.dev-tools.field.accounts.label": "账号",
+  "config.dev-tools.field.accounts.*.items.label": "物品",
+  "config.dev-tools.field.accounts.*.items.unlimited_stacks.label": "不限物品堆叠",
+  "config.problem.message.update_interval": "检查间隔至少 10m，例如 6h。",
+  "config.problem.message.update_countdown": "倒计时为 0（立即维护）或至少 5 分钟。",
+  "config.problem.message.update_method": "部署方式必须是 native、docker 或 none。"
 }

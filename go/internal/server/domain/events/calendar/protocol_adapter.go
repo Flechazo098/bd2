@@ -628,7 +628,13 @@ func (s *Set) ValidateDesign(root, version string) error {
 	}
 	for _, h := range s.MiniGameHubs {
 		v, ok := uid[h.EventUID]
-		if !ok || v.Type != 11 {
+		// Official hubs list upcoming mini games before their schedule is
+		// published; MiniGameHubUI skips a slot without an in-progress
+		// schedule, so only a slot naming another event type is invalid.
+		if !ok {
+			continue
+		}
+		if v.Type != 11 {
 			return fmt.Errorf("calendar: mini game slot %d references non-minigame event %d", h.Slot, h.EventUID)
 		}
 		if _, e := play.Row("PackEventMiniGameTable", 8, v.ID); e != nil {

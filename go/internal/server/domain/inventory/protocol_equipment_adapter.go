@@ -977,7 +977,7 @@ func (s *EquipmentInventory) optionRerollRequest(ctx command.Context, request []
 		return 0, nil, true, err
 	}
 	if gold != 0 && !s.wallet.CanSpendGold(gold) {
-		return 0, nil, true, errors.New("player: insufficient gold for equipment option reroll")
+		return 0, nil, true, fmt.Errorf("player: insufficient gold for equipment option reroll (equipment=%d have=%d required=%d)", index, s.wallet.state.Gold, gold)
 	}
 	if len(consumed) != 0 {
 		if err := s.inventory.CanConsume(ctx, consumed); err != nil {
@@ -1299,7 +1299,7 @@ func (s *EquipmentInventory) smeltOnce(ctx command.Context, request []byte) (int
 		return 0, nil, true, err
 	}
 	if gold != 0 && !s.wallet.CanSpendGold(gold) {
-		return 0, nil, true, errors.New("player: insufficient gold for equipment smelting")
+		return 0, nil, true, fmt.Errorf("player: insufficient gold for equipment smelting (equipment=%d have=%d required=%d)", index, s.wallet.state.Gold, gold)
 	}
 	var itemMaterials []Item
 	var consumedMileageMaterial uint64

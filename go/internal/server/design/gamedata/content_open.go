@@ -12,6 +12,8 @@ import (
 // introduction; ticket identities and level requirements remain version data.
 type ContentOpeningDesign struct {
 	Prerequisite, Completion, Dating ContentOpenRule
+	TicketTypes                      map[uint64]uint64
+	Rules                            map[[2]uint64]ContentOpenRule
 }
 
 func LoadContentOpeningDesign(root, version string) (*ContentOpeningDesign, error) {
@@ -65,7 +67,7 @@ func loadContentOpeningDesign(db *sql.DB) (*ContentOpeningDesign, error) {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	d := &ContentOpeningDesign{}
+	d := &ContentOpeningDesign{TicketTypes: tickets, Rules: map[[2]uint64]ContentOpenRule{}}
 	seen := map[[2]uint64]bool{}
 	for rows.Next() {
 		var group, id, ticket uint64
@@ -86,6 +88,7 @@ func loadContentOpeningDesign(db *sql.DB) (*ContentOpeningDesign, error) {
 		}
 		seen[key] = true
 		rule := ContentOpenRule{TutorialID: values[3], SquadLevel: values[4], TicketID: ticket}
+		d.Rules[key] = rule
 		if key == [2]uint64{19, 1} {
 			if tickets[ticket] != 1 {
 				return nil, fmt.Errorf("gamedata: dating opening requires permanent content ticket")

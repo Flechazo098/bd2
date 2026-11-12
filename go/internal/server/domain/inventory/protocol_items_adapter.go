@@ -131,7 +131,7 @@ func (s *Inventory) useRandomBox(ctx command.Context, request []byte) (int, []by
 	}
 	box := s.owned.Items[boxAt]
 	if box.Type != 9 || box.Count < count {
-		return 0, nil, true, errors.New("player: UseRandomBox item or count mismatch")
+		return 0, nil, true, fmt.Errorf("player: UseRandomBox item or count mismatch (index=%d id=%d actual_type=%d expected_type=9 have=%d required=%d)", index, box.ID, box.Type, box.Count, count)
 	}
 	rewards, err := s.randomBoxes.Open(box.ID, count)
 	if err != nil {

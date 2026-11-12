@@ -219,8 +219,16 @@ func (s *Service) purchase(ctx command.Context, path string, req []byte, n *snap
 	var fields [3]int
 	var id uint64
 	var out []byte
+	var trapBundle []byte
+	var trapExp uint64
 	switch path {
 	case "/FishingBoatUpgrade":
+		// 2.38.11 collects the placed trap before the boat changes, selling
+		// the catch when the client's auto-sell toggle is on.
+		auto := num(req, 2)
+		if auto > 1 {
+			return nil, fmt.Errorf("fishing: invalid auto-sell flag")
+		}
 		t, e := loadTrap(ctx)
 		if e != nil {
 			return nil, e
@@ -229,7 +237,9 @@ func (s *Service) purchase(ctx command.Context, path string, req []byte, n *snap
 			return nil, e
 		}
 		if t.Receipt > 0 {
-			t.Cursor = s.now().Unix()
+			if trapBundle, trapExp, e = s.collectTrap(ctx, n, &t, auto, "fishing:"+key+":trap"); e != nil {
+				return nil, e
+			}
 		}
 		if e = saveTrap(ctx, t); e != nil {
 			return nil, e
@@ -300,10 +310,18 @@ func (s *Service) purchase(ctx command.Context, path string, req []byte, n *snap
 		if e = saveTrap(ctx, t); e != nil {
 			return nil, e
 		}
-		out = wire.AppendVarint(out, 2, uint64(t.Receipt))
+		out = wire.AppendVarint(out, 2, trapReceiptTime(t))
+		unlock, e := s.restoreTrapUnlock(ctx, n.Boat)
+		if e != nil {
+			return nil, e
+		}
+		bundle = append(append(trapBundle, bundle...), unlock...)
 		if len(bundle) > 0 {
 			out = wire.AppendBytes(out, 3, bundle)
 		}
+		out = wire.AppendVarint(out, 4, n.Level)
+		out = wire.AppendVarint(out, 5, n.Exp)
+		out = wire.AppendVarint(out, 6, trapExp)
 	case "/FishingMapBuy":
 		n.Maps = append(n.Maps, id)
 	case "/FishingBoatSkinBuy":

@@ -33,7 +33,7 @@ func fishingFixture(t *testing.T) (*Service, command.Context, *gamedata.EventPla
 	defaults = wire.AppendDouble(defaults, 11, 2)
 	defaults = wire.AppendDouble(defaults, 22, 60)
 	d.Tables["FishingDefaultTable"] = [][]byte{defaults}
-	d.Tables["GameDefaultTable"] = [][]byte{row(57, 0, 32, 30, 35, 30, 33, 200)}
+	d.Tables["GameDefaultTable"] = [][]byte{row(gamedata.GameDefaultID, 0, gamedata.GameDefaultDefaultFishInvenSlotCount, 30, gamedata.GameDefaultDefaultRodInvenSlotCount, 30, gamedata.GameDefaultDefaultFishingItemInvenSlotCount, 200)}
 	d.Tables["FishingCharTable"] = [][]byte{wire.AppendDouble(wire.AppendDouble(row(1, 1, 2, 100), 3, 10), 4, 100)}
 	d.Tables["FishingBoatTable"] = [][]byte{row(8, 1, 5, 1)}
 	d.Tables["FishingRodTable"] = [][]byte{row(5, 4)}

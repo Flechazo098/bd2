@@ -39,7 +39,7 @@ func (s *EquipmentInventory) prepareEquipmentMaking(ctx command.Context, charact
 		return nil, 0, 0, 0, err
 	}
 	if catalyst != 0 && !s.wallet.CanSpendCatalyst(catalyst) {
-		return nil, 0, 0, 0, errors.New("player: insufficient catalyst for equipment making")
+		return nil, 0, 0, 0, fmt.Errorf("player: insufficient catalyst for equipment making (character=%d recipe=%d count=%d have=%d required=%d)", characterIndex, recipeID, count, s.wallet.state.Catalyst, catalyst)
 	}
 	if err := ValidateMakingMaterials(recipe.Costs, count, materials); err != nil {
 		return nil, 0, 0, 0, err
@@ -94,7 +94,7 @@ func ValidateMakingMaterials(costs []gamedata.PromotionCost, count uint64, mater
 		got[key] += item.Count
 	}
 	if len(got) != len(want) {
-		return errors.New("player: equipment making material kinds mismatch")
+		return fmt.Errorf("player: equipment making material kinds mismatch (count=%d expected=%v actual=%v)", count, want, got)
 	}
 	for key, count := range want {
 		if got[key] != count {

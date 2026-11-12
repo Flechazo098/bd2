@@ -43,14 +43,7 @@ func (p *playerAssembly) optionalGameplay(ctx command.Context) error {
 	}
 	p.datingService.SetResetSeconds(p.design.eventAPReset.ResetSeconds)
 	p.cafeteriaService.SetResetSeconds(p.design.eventAPReset.ResetSeconds)
-	p.cafeteriaService.AttachDatingTicket(p.design.contentOpeningDesign.Dating.TicketID, func(ctx command.Context, ticket uint64) bool {
-		for _, item := range p.ownedItems.All(ctx) {
-			if item.Type == 19 && item.ID == ticket && item.Count > 0 {
-				return true
-			}
-		}
-		return false
-	})
+	p.cafeteriaService.AttachDatingTicket(p.design.contentOpeningDesign.Dating.TicketID, p.contentCredentials)
 	p.cafeteriaService.AttachOwnedCostumes(func() []uint64 {
 		var ids []uint64
 		for _, costume := range p.collection.Costumes() {

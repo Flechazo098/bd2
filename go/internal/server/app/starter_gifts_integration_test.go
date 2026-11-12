@@ -24,11 +24,13 @@ func TestStarterGiftCurrentSourcesExcludeDefaultsAndAchievements(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var external, linked []gamedata.Reward
+	var external, linked, collaboration []gamedata.Reward
 	for _, gift := range gifts {
 		switch gift.Identity {
 		case startergift.LimitedAvatars:
 			external = gift.Rewards
+		case startergift.CollaborationAvatars:
+			collaboration = gift.Rewards
 		case "starter:prestige-avatar:65193:v1":
 			linked = gift.Rewards
 		}
@@ -44,7 +46,24 @@ func TestStarterGiftCurrentSourcesExcludeDefaultsAndAchievements(t *testing.T) {
 	if !slices.Equal(linked, want) {
 		t.Fatalf("owned prestige attachment=%v want %v", linked, want)
 	}
+	// AvatarCharTable 18/19/20 supplies the three bodies and nine matching parts.
+	if len(collaboration) != 12 {
+		t.Fatalf("collaboration attachments=%v, want three bodies and nine parts", collaboration)
+	}
+	for typ, ids := range map[uint64][]uint64{
+		61: {18, 19, 20},
+		49: {10030, 20038, 40055, 10031, 40056, 10033, 20040, 40061, 50025},
+	} {
+		for _, id := range ids {
+			if !slices.Contains(collaboration, gamedata.Reward{Type: typ, ID: id, Count: 1}) {
+				t.Fatalf("collaboration gift omitted %d:%d", typ, id)
+			}
+		}
+	}
 	for _, gift := range gifts {
+		if gift.Identity == startergift.CollaborationAvatars {
+			continue
+		}
 		if startergift.IsAvatarGift(gift.Identity) && gift.Identity != startergift.LimitedAvatars && gift.Identity != "starter:prestige-avatar:65193:v1" {
 			t.Fatalf("unowned prestige skin received an outfit: %s", gift.Identity)
 		}
@@ -65,6 +84,7 @@ func TestStarterGiftUpgradePreservesIssuedMailAndFiltersOwnedAccessories(t *test
 	}
 	for i := range legacy.Gifts {
 		legacy.Gifts[i].Parts = nil
+		legacy.Gifts[i].Characters = nil
 	}
 	factory.seeds.starterGifts = *legacy
 	owner, err := factory.open(accounts[0])
@@ -107,7 +127,7 @@ func TestStarterGiftUpgradePreservesIssuedMailAndFiltersOwnedAccessories(t *test
 		return ids, records
 	}
 	ids, _ := readMail()
-	if ids[startergift.LimitedCostumes] == 0 || ids[startergift.PrestigeSkins] == 0 || ids[startergift.LimitedAvatars] != 0 {
+	if ids[startergift.LimitedCostumes] == 0 || ids[startergift.PrestigeSkins] == 0 || ids[startergift.LimitedAvatars] != 0 || ids[startergift.CollaborationAvatars] != 0 {
 		t.Fatal("old account fixture must have only the two historical gifts")
 	}
 	// Leave the limited costume gift unclaimed and claim the prestige gift.
@@ -161,6 +181,38 @@ func TestStarterGiftUpgradePreservesIssuedMailAndFiltersOwnedAccessories(t *test
 			t.Fatalf("new claim request duplicated external accessory %d", id)
 		}
 	}
+	collaborationMail := ids[startergift.CollaborationAvatars]
+	if collaborationMail == 0 {
+		t.Fatal("existing account did not receive the collaboration avatar gift")
+	}
+	scenario.run(t, true, func(ctx command.Context, p *playerAssembly) {
+		if _, err := p.eventEconomy.Apply(ctx, "other-collaboration-source", nil, []gamedata.Reward{
+			{Type: 61, ID: 18, Count: 1}, {Type: 49, ID: 10030, Count: 1},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	collaborationRequest := g.request("/MailOpen", appScalar(2, collaborationMail))
+	collaborationClaim := g.execute(collaborationRequest, false)
+	if retry := g.execute(collaborationRequest, false); !bytes.Equal(retry, collaborationClaim) {
+		t.Fatal("collaboration claim retry changed its reward bundle")
+	}
+	var acquired int
+	for _, bundle := range appRows(collaborationClaim, 1) {
+		for _, row := range appRows(bundle, 1) {
+			typ, id := appValue(row, 3), appValue(row, 2)
+			if typ == 61 && id == 18 || typ == 49 && id == 10030 {
+				t.Fatal("collaboration gift returned an already-owned body or part as newly acquired")
+			}
+			if typ == 49 || typ == 61 {
+				acquired++
+			}
+		}
+	}
+	if acquired != 10 {
+		t.Fatalf("new collaboration attachments=%d, want 10 after two owned items", acquired)
+	}
+	g.call("/MailOpen", appScalar(2, collaborationMail))
 	_, stable := readMail()
 	g.reopen()
 	g.call("/MailInfo", nil)
@@ -176,6 +228,16 @@ func TestStarterGiftUpgradePreservesIssuedMailAndFiltersOwnedAccessories(t *test
 	for _, id := range []uint64{20018, 50007, 60015, 60018} {
 		if g.itemCount(49, id) != 1 {
 			t.Fatalf("relogin duplicated or lost external accessory %d", id)
+		}
+	}
+	for typ, expected := range map[uint64][]uint64{
+		61: {18, 19, 20},
+		49: {10030, 20038, 40055, 10031, 40056, 10033, 20040, 40061, 50025},
+	} {
+		for _, id := range expected {
+			if got := g.itemCount(typ, id); got != 1 {
+				t.Fatalf("reopened collaboration %d:%d count=%d, want 1", typ, id, got)
+			}
 		}
 	}
 }

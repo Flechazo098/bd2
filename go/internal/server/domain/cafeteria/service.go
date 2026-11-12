@@ -4,6 +4,7 @@ import (
 	"bd2server/internal/common/versionconfig"
 	"bd2server/internal/server/design/gamedata"
 	"bd2server/internal/server/domain/command"
+	"bd2server/internal/server/domain/inventory"
 	"bd2server/internal/server/protocol/wire"
 	"bd2server/internal/server/storage/stateio"
 	"crypto/sha256"
@@ -50,7 +51,7 @@ type Service struct {
 	owned        func() []uint64
 	hasEpisode   func(uint64) bool
 	datingTicket uint64
-	holdsTicket  func(command.Context, uint64) bool
+	tickets      inventory.PermanentTicketIssuer
 }
 
 func Open(ctx command.Context, store stateio.Store, d *gamedata.CafeteriaDesign, e Economy) (*Service, error) {
@@ -97,10 +98,8 @@ func Open(ctx command.Context, store stateio.Store, d *gamedata.CafeteriaDesign,
 func (s *Service) AttachOwnedCostumes(f func() []uint64)      { s.owned = f }
 func (s *Service) AttachDatingHasEpisode(f func(uint64) bool) { s.hasEpisode = f }
 
-// AttachDatingTicket names the content ticket the client checks before
-// claiming the introduction (ContentUnlockDating) and how to test ownership.
-func (s *Service) AttachDatingTicket(ticket uint64, holds func(command.Context, uint64) bool) {
-	s.datingTicket, s.holdsTicket = ticket, holds
+func (s *Service) AttachDatingTicket(ticket uint64, tickets inventory.PermanentTicketIssuer) {
+	s.datingTicket, s.tickets = ticket, tickets
 }
 
 func (s *Service) SetResetSeconds(v int64) { s.resetSeconds = v }
@@ -189,9 +188,6 @@ func noteWire(n *note) []byte {
 	return b
 }
 func val(b []byte, n int) uint64 { v, _, _ := wire.Varint(b, n); return v }
-
-// contentTicketType is EElementType.ContentTicket.
-const contentTicketType = 19
 
 var codes = map[string]int{"/CafeteriaInfo": 351, "/CafeteriaSpawnReset": 352, "/CafeteriaLevelUp": 353, "/CafeteriaManageItemAdd": 354, "/CafeteriaRegularCostumeInteractionReward": 355, "/CafeteriaRegularCostumeInteractionAllReward": 356, "/CafeteriaCumulativeReward": 357, "/CafeteriaRegularCostumeNoteInfo": 358, "/CafeteriaRegularCostumeNoteReward": 359, "/CafeteriaRegularCostumeNoteAllReward": 360, "/CafeteriaIntroductionStoryReward": 371, "/CafeteriaDailyConnectionCostumeRefresh": 376, "/CafeteriaRareNpcInteractionReward": 413, "/CafeteriaEventNpcInteractionReward": 414}
 
@@ -525,10 +521,10 @@ func sortedNotes(m map[uint64]*note) []uint64 {
 // introduction on every cafeteria entry until the ticket exists, so ownership,
 // not the introduction flag, decides; the fixed identity grants it once.
 func (s *Service) restoreDatingTicket(ctx command.Context) ([]byte, error) {
-	if s.datingTicket == 0 || s.holdsTicket == nil || s.holdsTicket(ctx, s.datingTicket) {
+	if s.datingTicket == 0 || s.tickets == nil {
 		return nil, nil
 	}
-	return s.economy.Apply(ctx, fmt.Sprintf("cafeteria:introduction-ticket:%d", s.datingTicket), nil, []gamedata.Reward{{Type: contentTicketType, ID: s.datingTicket, Count: 1}})
+	return s.tickets.Ensure(ctx, s.datingTicket, s.state.Introduction)
 }
 
 // grantIntroduction pays the CafeteriaDefaultTable visual-novel end reward and

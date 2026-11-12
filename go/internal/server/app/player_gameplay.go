@@ -47,6 +47,11 @@ func (p *playerAssembly) gameplay(ctx command.Context) error {
 	if err := p.worldService.AttachFieldBuffRuntime(p.design.fieldBuffs); err != nil {
 		return fmt.Errorf("attach field monster damage: %w", err)
 	}
+	p.contentCredentials, err = assets.NewContentTickets(p.ownedItems, p.design.contentOpeningDesign.TicketTypes)
+	if err != nil {
+		return err
+	}
+	p.worldService.AttachContentTickets(p.contentCredentials)
 	p.contentOpenService, err = assets.NewContentOpenService(ctx, p.design.contentOpeningDesign, p.ownedItems, p.gameplayStore, func() (uint64, error) {
 		experience, err := p.missionService.AchievementExperience()
 		if err != nil {

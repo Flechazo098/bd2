@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -15,6 +16,44 @@ import (
 func avatarChoiceRequest(shop uint64) []byte {
 	price := wire.AppendVarint(wire.AppendVarint(nil, 3, 44), 4, 1000)
 	return wire.AppendBytes(nil, 2, wire.AppendBytes(wire.AppendVarint(nil, 1, shop), 2, price))
+}
+
+func TestAvatarLoginRestoresCompletedSetupCredentialsWithoutRegrantingCharacter(t *testing.T) {
+	g := profileGameplay(t)
+	tickets := g.owner.assembly.design.avatarProfile.InitialUnlockTickets
+	if len(tickets) == 0 {
+		t.Fatal("missing SquareDefault setup ticket design")
+	}
+	g.call("/LoginUser", nil)
+	for _, ticket := range tickets {
+		if g.itemCount(19, ticket) != 0 {
+			t.Fatal("login unlocked content before avatar setup")
+		}
+	}
+	profileGrant(g, gamedata.Reward{Type: 61, ID: 1, Count: 1})
+	inventorySetup(t, g, func(ctx command.Context, p *playerAssembly) {
+		// An earlier client completed its first choice but received no setup tickets.
+		raw, err := json.Marshal(map[string]any{"use": map[string]any{"UseCharID": 1}, "wishlist": []uint64{}, "first_chosen": true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.gameplayStore.Save(ctx.State, "profile_avatar", raw); err != nil {
+			t.Fatal(err)
+		}
+	})
+	g.reopen()
+	before := g.wordCurrency()
+	g.call("/LoginUser", nil)
+	g.reopen()
+	g.call("/LoginUser", nil)
+	for _, ticket := range tickets {
+		if g.itemCount(19, ticket) != 1 {
+			t.Fatalf("completed setup did not retain one credential %d", ticket)
+		}
+	}
+	if g.itemCount(61, 1) != 1 || g.wordCurrency() != before {
+		t.Fatal("credential reconciliation repeated avatar or currency rewards")
+	}
 }
 
 // AvatarSelectUI -> SendFirstBuyAvatarCharRequest submits shop1's nominal

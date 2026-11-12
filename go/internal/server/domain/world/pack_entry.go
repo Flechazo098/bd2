@@ -86,7 +86,7 @@ func (s *Service) handlePackEntry(ctx command.Context, request []byte) (int, []b
 func (s *Service) enterPersistentPack(ctx command.Context, pack packDefinition, activeBattle bool) ([]byte, error) {
 	if pack.kind == fieldCard && pack.field.Type == 5 {
 		if s.skyway == nil || !s.packPurchased(pack.id) {
-			return nil, fmt.Errorf("world: SkyWay pack is not purchased")
+			return nil, fmt.Errorf("world: SkyWay pack is not purchased: pack=%d runtime_available=%t", pack.id, s.skyway != nil)
 		}
 		v, err := s.skyway.load(ctx)
 		if err != nil {
@@ -116,11 +116,11 @@ func (s *Service) enterEventFieldPack(ctx command.Context, pack gamedata.EventFi
 	}
 	position := pack.InitialPosition
 	if position == "" {
-		return nil, fmt.Errorf("world: missing event pack initial position")
+		return nil, fmt.Errorf("world: missing event pack initial position: pack=%d initial_map=%d", pack.ID, pack.InitialMapID)
 	}
 	if saved, found := s.state.Position(); found && saved.PackID == pack.ID {
 		if !slices.Contains(pack.MapIDs, saved.Position.MapID) {
-			return nil, fmt.Errorf("%w: map outside event pack", ErrInvalidRequest)
+			return nil, fmt.Errorf("%w: map outside event pack: pack=%d saved_difficulty=%d saved_map=%d allowed_maps=%v", ErrInvalidRequest, pack.ID, saved.Difficulty, saved.Position.MapID, pack.MapIDs)
 		}
 		position = saved.RawJSON
 	}

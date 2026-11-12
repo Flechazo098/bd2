@@ -46,7 +46,7 @@ func loadInventorySlotDesign(db *sql.DB) (*InventorySlotDesign, error) {
 		}
 		return values[0], nil
 	}
-	maxPrice, err := read(79)
+	maxPrice, err := read(GameDefaultMaxInvenCost)
 	if err != nil {
 		return nil, err
 	}
@@ -74,16 +74,16 @@ func loadInventorySlotDesign(db *sql.DB) (*InventorySlotDesign, error) {
 		return rule, nil
 	}
 	design := &InventorySlotDesign{}
-	if design.Items, err = makeRule(34, 80, 14, 13); err != nil {
+	if design.Items, err = makeRule(GameDefaultDefaultInvenSlotCount, GameDefaultMaxInvenSlotCount, GameDefaultAddInvenPriceType, GameDefaultAddInvenPriceCount); err != nil {
 		return nil, err
 	}
-	if design.Storage, err = makeRule(37, 83, 16, 15); err != nil {
+	if design.Storage, err = makeRule(GameDefaultDefaultStorageSlotCount, GameDefaultMaxStorageSlotCount, GameDefaultAddStoragePriceType, GameDefaultAddStoragePriceCount); err != nil {
 		return nil, err
 	}
-	if design.Equipment, err = makeRule(30, 73, 10, 9); err != nil {
+	if design.Equipment, err = makeRule(GameDefaultDefaultEquipInvenSlotCount, GameDefaultMaxEquipInvenSlotCount, GameDefaultAddEquipInvenPriceType, GameDefaultAddEquipInvenPriceCount); err != nil {
 		return nil, err
 	}
-	if design.EquipmentStorage, err = makeRule(31, 74, 12, 11); err != nil {
+	if design.EquipmentStorage, err = makeRule(GameDefaultDefaultEquipStorageSlotCount, GameDefaultMaxEquipStorageSlotCount, GameDefaultAddEquipStoragePriceType, GameDefaultAddEquipStoragePriceCount); err != nil {
 		return nil, err
 	}
 	return design, nil

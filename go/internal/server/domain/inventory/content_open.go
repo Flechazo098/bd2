@@ -26,4 +26,5 @@ type ContentOpenService struct {
 	inventory  *Inventory
 	store      stateio.Store
 	squadLevel func() (uint64, error)
+	tickets    *ContentTickets
 }

@@ -199,7 +199,7 @@ func loadEquipmentSmeltingDesign(db *sql.DB) (*EquipmentSmeltingDesign, error) {
 	if err := db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&defaults); err != nil {
 		return nil, fmt.Errorf("gamedata: equipment smelting limit: %w", err)
 	}
-	maxStreak, _ := packedInts(defaults, 5)
+	maxStreak, _ := packedInts(defaults, GameDefaultMaxEquipmentRefineStreak)
 	if len(maxStreak) != 1 || maxStreak[0] == 0 {
 		return nil, fmt.Errorf("gamedata: invalid maximum smelting streak")
 	}

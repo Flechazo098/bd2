@@ -81,15 +81,15 @@ func (s *Service) unownedStarterAttachments(ctx command.Context, entry MailDBInf
 	if !s.isStarterAvatarGift(entry.MailID) {
 		return rewards
 	}
-	owned := map[uint64]bool{}
+	owned := map[[2]uint64]bool{}
 	for _, item := range s.inventory.All(ctx) {
-		if item.Type == 49 && item.Count != 0 {
-			owned[item.ID] = true
+		if (item.Type == 49 || item.Type == 61) && item.Count != 0 {
+			owned[[2]uint64{item.Type, item.ID}] = true
 		}
 	}
 	var missing []gamedata.Reward
 	for _, reward := range rewards {
-		if !owned[reward.ID] {
+		if !owned[[2]uint64{reward.Type, reward.ID}] {
 			missing = append(missing, reward)
 		}
 	}

@@ -155,7 +155,8 @@ const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringi
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const fmt = n => Number(n).toLocaleString(tag());
 const dateTime = value => new Date(value).toLocaleString(tag());
-const playerLabel = p => p ? (p.uid ? 'UID ' + p.uid : '') + (p.name ? ' · ' + p.name : '') : '';
+const playerName = p => p?.name_key ? t(p.name_key) : p?.name || '';
+const playerLabel = p => p ? (p.uid ? 'UID ' + p.uid : '') + (playerName(p) ? ' · ' + playerName(p) : '') : '';
 
 /* ---------- Sign-in and routing ---------- */
 let loginTimer;
@@ -423,7 +424,7 @@ const mailTool = (() => {
     const display = $('uid-display');
     display.textContent = player ? player.uid || '——' : '——'; display.classList.toggle('none', !player);
     $('slip-uid').textContent = player ? player.uid : '—';
-    $('recipient-note').textContent = player ? (player.name || '') : t('console.mail.recipient.none');
+    $('recipient-note').textContent = player ? playerName(player) : t('console.mail.recipient.none');
   }
   $('uid-display').onclick = async () => { if (target && target.uid) await copy(target.uid, 'UID'); };
   // The stack switch always belongs to the signed-in account, whoever the mail is for.
@@ -542,12 +543,12 @@ const roster = (() => {
       $('roster-head-row').replaceChildren(...['console.roster.col.uid', 'console.roster.col.name', 'console.roster.col.role', owner ? 'console.roster.col.admin' : null, '']
         .filter(h => h !== null).map((h, i) => el('th', {class: i >= 3 && h ? 'c' : ''}, h ? t(h) : '')));
       const q = $('player-q').value.trim().toLowerCase();
-      const rows = state.players.filter(p => !q || (p.uid + ' ' + p.name).toLowerCase().includes(q));
+      const rows = state.players.filter(p => !q || (p.uid + ' ' + playerName(p)).toLowerCase().includes(q));
       $('roster').replaceChildren(...rendered(await Promise.all(rows.map(async p => {
         const adminCell = owner ? el('td', {class: 'c'}, p.owner ? el('span', {class: 'muted'}, '—') : toggle(p.administrator, !p.active || state.session.mode !== 'oauth', async event => await setAdministrator(p, event.target), t('console.role.admin'))) : null;
         return el('tr', {class: p.active ? '' : 'inactive'},
           el('td', {class: 'uid-cell'}, p.uid || '—'),
-          el('td', {}, p.name || ''),
+          el('td', {}, playerName(p)),
           el('td', {}, p.owner ? el('span', {class: 'pill owner'}, t('console.role.owner')) : null,
             p.administrator ? el('span', {class: 'pill member', title: owner ? await summary(p) : ''}, t('console.role.admin')) : null,
             p.active ? null : el('span', {class: 'pill'}, t('console.roster.inactive')),
@@ -608,7 +609,7 @@ const roster = (() => {
     } catch (error) { if (error !== staleRender) throw error; }
   };
     await draw();
-    if (!await ask({title: await dynamicText('console.permissions.title', player.uid), body: player.name || '', extra: editor, ok: t('console.permissions.save')})) return;
+    if (!await ask({title: await dynamicText('console.permissions.title', player.uid), body: playerName(player), extra: editor, ok: t('console.permissions.save')})) return;
     try {
       const {value} = await api('players/' + encodeURIComponent(player.account_id) + '/administrator', {method: 'PUT', body: {administrator: true, permissions: [...granted]}});
       player.permissions = value.permissions; await render(); await toast(Component.translatable('console.roster.permissions_updated', String(player.uid)));
@@ -624,14 +625,13 @@ const config = (() => {
   const doc = () => docs.find(d => d.name === current);
   const fields = d => d.schema.sections.flatMap(s => s.fields);
   const dirtyDoc = d => drafts[d.name] !== undefined && !same(drafts[d.name], d.view.value);
-  // Schema text comes from the server in one language; translations are keyed by its structure.
-  const valueKey = value => typeof value === 'string' ? value : JSON.stringify(value);
-  const docTitle = d => tr(`config.${d.name}.title`, d.schema.title);
-  const docSummary = d => tr(`config.${d.name}.summary`, d.schema.summary);
-  const sectionText = (d, s, part) => tr(`config.${d.name}.section.${s.id}.${part}`, s[part]);
-  const fieldText = (d, f, part) => tr(`config.${d.name}.field.${f.path}.${part}`, f[part]);
-  const optionText = (d, f, o, part, kind = 'option') => tr(`config.${d.name}.field.${f.path}.${kind}.${valueKey(o.value)}.${part}`, o[part]);
-  const lockReason = (d, lock) => tr(`config.${d.name}.lock.${lock.path}`, lock.reason);
+  const schemaText = key => key ? t(key) : '';
+  const docTitle = d => schemaText(d.schema.title);
+  const docSummary = d => schemaText(d.schema.summary);
+  const sectionText = (d, s, part) => schemaText(s[part]);
+  const fieldText = (d, f, part) => schemaText(f[part]);
+  const optionText = (d, f, o, part) => schemaText(o[part]);
+  const lockReason = (d, lock) => schemaText(lock.reason);
   function getPath(object, path) { return path.split('.').reduce((value, key) => value == null ? undefined : value[key], object); }
   function setPath(object, path, value) {
     const keys = path.split('.'); let node = object;
@@ -678,6 +678,9 @@ const config = (() => {
     'must be an object': 'object',
     'must be present': 'present',
     'a section outside your access is invalid': 'hidden_section',
+    'check interval must be at least 10m, for example 6h': 'update_interval',
+    'countdown must be 0 (immediate maintenance) or at least 5 minutes': 'update_countdown',
+    'install method must be native, docker or none': 'update_method',
   };
   async function describe(problem, field, d) {
     const m = problem.message || '';

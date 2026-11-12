@@ -122,7 +122,7 @@ func (s *EquipmentInventory) fromMakingOrUpgrade(ctx command.Context, path strin
 				return 0, nil, true, err
 			}
 			if uint64(len(s.owned.Equipment)) >= counts.Equipment {
-				return 0, nil, true, errors.New("inventory: equipment capacity exceeded")
+				return 0, nil, true, fmt.Errorf("inventory: equipment capacity exceeded (path=%s used=%d capacity=%d character=%d recipe=%d)", path, len(s.owned.Equipment), counts.Equipment, character, recipe)
 			}
 		}
 		if err := s.inventory.Consume(ctx, materials); err != nil {

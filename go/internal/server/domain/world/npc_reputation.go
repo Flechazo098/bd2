@@ -161,7 +161,7 @@ func (s *Service) InnContext(ctx command.Context, pack, npc uint64) (gamedata.In
 	}
 	position, ok := s.state.Position()
 	if !ok || position.PackID != current {
-		return empty, 0, fmt.Errorf("world: inn requires current field position")
+		return empty, 0, fmt.Errorf("world: inn requires current field position: requested_pack=%d current_pack=%d npc=%d saved_position_present=%t saved_pack=%d saved_difficulty=%d saved_map=%d", pack, current, npc, ok, position.PackID, position.Difficulty, position.Position.MapID)
 	}
 	rules, err := s.npcReputation.inns(current)
 	if err != nil {

@@ -115,6 +115,7 @@ type playerAssembly struct {
 	battleService           *battle.Service
 	gameplayStore           stateio.EntrySnapshotStore
 	contentOpenService      *assets.ContentOpenService
+	contentCredentials      *assets.ContentTickets
 	huntingService          *hunting.Service
 	eventRegistry           *events.Registry
 	eventEconomy            *events.Economy

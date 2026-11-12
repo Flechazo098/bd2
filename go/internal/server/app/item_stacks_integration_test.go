@@ -97,11 +97,15 @@ func TestUnlimitedItemStacksMergeAndSplitBackForTheirAccountOnly(t *testing.T) {
 
 	// refreshed runs one ordinary request and reports whether its reply asks
 	// the LocalIdentity plugin to reload the inventory.
-	refreshed := func(g *puzzleGameplay) bool {
+	refreshed := func(g *puzzleGameplay, policy uint64) bool {
 		t.Helper()
 		reply, err := g.owner.Execute(context.Background(), g.request("/ItemInfo", nil))
 		if err != nil || len(reply.Responses) != 1 {
 			t.Fatalf("/ItemInfo: responses=%d error=%v", len(reply.Responses), err)
+		}
+		actual, present, err := wire.Varint(reply.Responses[0].Notification, ItemStackPolicyNotifyField)
+		if err != nil || !present || actual != policy {
+			t.Fatalf("account %s stack policy=%d present=%t err=%v, want %d", g.account, actual, present, err, policy)
 		}
 		flag, present, err := wire.Varint(reply.Responses[0].Notification, ItemStackRefreshNotifyField)
 		return err == nil && present && flag == itemStackRefreshItems
@@ -109,13 +113,13 @@ func TestUnlimitedItemStacksMergeAndSplitBackForTheirAccountOnly(t *testing.T) {
 
 	// Switching on merges them into one stack on the very next request, without a new login.
 	writeSettings(true)
-	if !refreshed(a) {
+	if !refreshed(a, 2) {
 		t.Fatal("enabling did not ask the client to reload its inventory")
 	}
 	if total, _, count := stacks(a); total != scattered || count != 1 {
 		t.Fatalf("enabled A: total=%d stacks=%d, want %d in one stack", total, count, scattered)
 	}
-	if refreshed(a) || refreshed(b) {
+	if refreshed(a, 2) || refreshed(b, 1) {
 		t.Fatal("an unchanged inventory asked for another reload")
 	}
 	grant(a, "stack-a", limit)
@@ -135,7 +139,7 @@ func TestUnlimitedItemStacksMergeAndSplitBackForTheirAccountOnly(t *testing.T) {
 	// Switching off splits the stack back to the limit on the next request;
 	// nothing is lost while slots remain.
 	writeSettings(false)
-	if !refreshed(a) {
+	if !refreshed(a, 1) {
 		t.Fatal("disabling did not ask the client to reload its inventory")
 	}
 	total, largest, count := stacks(a)

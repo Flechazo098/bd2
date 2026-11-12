@@ -66,7 +66,7 @@ func messages(b []byte, f int) ([][]byte, error) {
 }
 
 func (s *Service) Handle(ctx command.Context, path string, request []byte) (int, []byte, bool, error) {
-	codes := map[string]int{"/ShopInfo": 53, "/ShopBuy": 54, "/ShopSell": 55, "/ShopOpen": 107, "/ShopReputationInfo": 520}
+	codes := map[string]int{"/ShopInfo": 53, "/ShopBuy": 54, "/ShopSell": 55, "/ShopOpen": 107, "/ShopReputationInfo": 520, "/ShopFavoriteSave": 660, "/ShopFavoriteMigration": 661}
 	code, ok := codes[path]
 	if !ok {
 		return 0, nil, false, nil
@@ -84,7 +84,24 @@ func (s *Service) Handle(ctx command.Context, path string, request []byte) (int,
 		b := s.allShops(ctx, v, 1)
 		seed := s.seed()
 		s.quotedSeed = &seed
-		return code, wire.AppendVarint(b, 2, seed), true, nil
+		b = wire.AppendVarint(b, 2, seed)
+		favorites, e := s.favoriteInfos(ctx, 3)
+		if e != nil {
+			return 0, nil, true, e
+		}
+		b = append(b, favorites...)
+		migrated, e := s.favoritesMigrated(ctx)
+		if e != nil {
+			return 0, nil, true, e
+		}
+		if !migrated {
+			b = wire.AppendVarint(b, 4, 1)
+		}
+		return code, b, true, nil
+	}
+	if path == "/ShopFavoriteSave" || path == "/ShopFavoriteMigration" {
+		b, e := s.favorite(ctx, path, request)
+		return code, b, true, e
 	}
 	if path == "/ShopOpen" {
 		var b []byte

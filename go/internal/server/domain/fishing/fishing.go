@@ -16,6 +16,7 @@ import (
 	"bd2server/internal/server/design/gamedata"
 	"bd2server/internal/server/domain/command"
 	eventplay "bd2server/internal/server/domain/events/play"
+	"bd2server/internal/server/domain/inventory"
 	"bd2server/internal/server/protocol/wire"
 )
 
@@ -93,6 +94,7 @@ type Service struct {
 	sample        func(uint64) (uint64, error)
 	publicProfile PublicProfileLookup
 	progress      func(command.Context, conditions.Event) error
+	tickets       inventory.PermanentTicketIssuer
 }
 
 // AttachProgress reports fishing actions to mission conditions.
@@ -159,11 +161,11 @@ func Open(ctx command.Context, design *gamedata.EventPlayCatalog, economy Econom
 	s.state.Maps = []uint64{num(d, 15)}
 	s.state.MultiAP = num(d, 1)
 	s.state.APDay = s.now().Unix() / 86400
-	defaults, e := design.Row("GameDefaultTable", 57, 0)
+	defaults, e := design.Row("GameDefaultTable", gamedata.GameDefaultID, 0)
 	if e != nil {
 		return nil, e
 	}
-	s.state.FishSlots, s.state.RodSlots, s.state.ItemSlots = num(defaults, 32), num(defaults, 35), num(defaults, 33)
+	s.state.FishSlots, s.state.RodSlots, s.state.ItemSlots = num(defaults, gamedata.GameDefaultDefaultFishInvenSlotCount), num(defaults, gamedata.GameDefaultDefaultRodInvenSlotCount), num(defaults, gamedata.GameDefaultDefaultFishingItemInvenSlotCount)
 	types, e := ints(d, 14)
 	if e != nil {
 		return nil, e
@@ -729,12 +731,12 @@ func (s *Service) apply(ctx command.Context, path string, req []byte, n *snapsho
 		return s.purchase(ctx, path, req, n, key)
 	case "/FishingFishInvenSlotAdd":
 		add := num(req, 2)
-		d, e := s.design.Row("GameDefaultTable", 57, 0)
+		d, e := s.design.Row("GameDefaultTable", gamedata.GameDefaultID, 0)
 		if e != nil {
 			return nil, e
 		}
-		max := num(d, 75)
-		base := num(d, 32)
+		max := num(d, gamedata.GameDefaultMaxFishInvenSlotCount)
+		base := num(d, gamedata.GameDefaultDefaultFishInvenSlotCount)
 		if n.FishSlots < base || add == 0 || n.FishSlots > max || add > max-n.FishSlots {
 			return nil, fmt.Errorf("fishing: invalid slot expansion")
 		}

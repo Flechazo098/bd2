@@ -2,6 +2,7 @@
 package session
 
 import (
+	"bd2server/internal/common/logging"
 	"bd2server/internal/common/util"
 	"bd2server/internal/server/domain/command"
 	"bd2server/internal/server/gateway/transport"
@@ -80,7 +81,16 @@ func (s *Server) DispatchRaw(ctx context.Context, path string, body []byte, cook
 	completed = true
 	return reply, err
 }
-func (s *Server) dispatchRaw(ctx context.Context, path string, body []byte, cookie string, timing *requestTiming) (transport.RawReply, error) {
+func (s *Server) dispatchRaw(ctx context.Context, path string, body []byte, cookie string, timing *requestTiming) (_ transport.RawReply, result error) {
+	phase := "authorize"
+	account := ""
+	var requests []player.Request
+	defer func() {
+		var failure *requestFailure
+		if result != nil && !errors.As(result, &failure) {
+			result = phaseRequestError(account, requests, phase, result)
+		}
+	}()
 	if err := ctx.Err(); err != nil {
 		return transport.RawReply{}, err
 	}
@@ -94,8 +104,9 @@ func (s *Server) dispatchRaw(ctx context.Context, path string, body []byte, cook
 		return transport.RawReply{}, err
 	}
 	defer clear(game.key)
+	account = game.accountID
+	phase = "decode"
 	started = time.Now()
-	var requests []player.Request
 	if path == "/BatchRequest" {
 		batch, decoded, err := protocol.DecodeBatchRequest(body, game.key)
 		if err != nil {
@@ -113,6 +124,7 @@ func (s *Server) dispatchRaw(ctx context.Context, path string, body []byte, cook
 	}
 	timing.decode += time.Since(started)
 	timing.items = len(requests)
+	phase = "request_identity"
 	identity, digest, err := requestIdentity(game, requests)
 	if err != nil {
 		return transport.RawReply{}, err
@@ -122,15 +134,17 @@ func (s *Server) dispatchRaw(ctx context.Context, path string, body []byte, cook
 		if path != "/BatchRequest" {
 			if rejection, handled, encodeErr := s.gameErrorReply(game, err); handled {
 				timing.rejected = true
-				slog.WarnContext(ctx, "session game request rejected", "path", path, "error", rejectedRequestError(game.accountID, requests, err))
+				slog.LogAttrs(ctx, slog.LevelWarn, "session game request rejected", logging.ErrorAttributes(err)...)
 				return rejection, encodeErr
 			}
 		}
-		return transport.RawReply{}, rejectedRequestError(game.accountID, requests, err)
+		return transport.RawReply{}, err
 	}
+	phase = "validate_response"
 	if len(response.Responses) != len(requests) {
-		return transport.RawReply{}, errors.New("player response count does not match command")
+		return transport.RawReply{}, fmt.Errorf("player response count does not match command: have=%d want=%d", len(response.Responses), len(requests))
 	}
+	phase = "encode_response"
 	started = time.Now()
 	defer func() { timing.encode += time.Since(started) }()
 	if path != "/BatchRequest" {
@@ -162,7 +176,13 @@ func (s *Server) notification(player []byte) []byte {
 	}
 	return append(append([]byte(nil), player...), shared...)
 }
-func (s *Server) execute(ctx context.Context, c player.Command, expectedGeneration uint64, timing *requestTiming) (player.Reply, uint64, error) {
+func (s *Server) execute(ctx context.Context, c player.Command, expectedGeneration uint64, timing *requestTiming) (_ player.Reply, _ uint64, result error) {
+	phase := "acquire_player"
+	defer func() {
+		if result != nil {
+			result = phaseRequestError(c.Identity.AccountID, c.Requests, phase, result)
+		}
+	}()
 	owner, release, err := s.router.Acquire(ctx, c.Identity.AccountID)
 	if err != nil {
 		return player.Reply{}, 0, err
@@ -171,18 +191,21 @@ func (s *Server) execute(ctx context.Context, c player.Command, expectedGenerati
 		return player.Reply{}, 0, errors.New("player runtime lease has no release")
 	}
 	defer release()
+	phase = "validate_session"
 	generation := owner.Generation()
 	if expectedGeneration != 0 && generation != expectedGeneration {
 		return player.Reply{}, 0, fmt.Errorf("%w: request expects generation %d, player is at %d", transport.ErrGameSessionExpired, expectedGeneration, generation)
 	}
 	c.ExpectedGeneration = expectedGeneration
+	phase = "submit_command"
 	future, err := owner.Submit(ctx, c)
 	if err != nil {
 		if errors.Is(err, player.ErrGenerationExpired) {
-			return player.Reply{}, 0, fmt.Errorf("%w: %v", transport.ErrGameSessionExpired, err)
+			return player.Reply{}, 0, fmt.Errorf("%w: %w", transport.ErrGameSessionExpired, err)
 		}
 		return player.Reply{}, 0, err
 	}
+	phase = "execute_command"
 	response, err := future.Wait(ctx)
 	timing.queue += response.Timing.Queue
 	timing.execute += response.Timing.Execute
@@ -193,20 +216,32 @@ func (s *Server) execute(ctx context.Context, c player.Command, expectedGenerati
 	if expectedGeneration != 0 {
 		var recovery interface{ RequiresRecovery() bool }
 		if errors.Is(err, player.ErrGenerationExpired) || owner.Generation() != generation || (errors.As(err, &recovery) && recovery.RequiresRecovery()) {
-			return player.Reply{}, 0, fmt.Errorf("%w: player state generation changed", transport.ErrGameSessionExpired)
+			cause := fmt.Errorf("%w: player state generation changed: expected_generation=%d current_generation=%d", transport.ErrGameSessionExpired, generation, owner.Generation())
+			return player.Reply{}, 0, errors.Join(cause, err)
 		}
 	}
 	return response, response.Generation, err
 }
-func (s *Server) login(ctx context.Context, body []byte, timing *requestTiming) (transport.RawReply, error) {
+func (s *Server) login(ctx context.Context, body []byte, timing *requestTiming) (_ transport.RawReply, result error) {
+	phase := "decode_login"
+	accountID := ""
+	var requests []player.Request
+	defer func() {
+		var failure *requestFailure
+		if result != nil && !errors.As(result, &failure) {
+			result = phaseRequestError(accountID, requests, phase, result)
+		}
+	}()
 	started := time.Now()
 	request, err := cryptox.DecryptBase64Payload(string(body), cryptox.Key())
 	timing.decode += time.Since(started)
 	if err != nil {
 		return transport.RawReply{}, fmt.Errorf("LoginUser decrypt: %w", err)
 	}
-	accountID := "local-owner"
+	requests = []player.Request{{Path: "/LoginUser", Body: request}}
+	accountID = "local-owner"
 	if s.auth != nil {
+		phase = "authenticate_login"
 		started = time.Now()
 		accountID, err = s.auth.AuthenticateLogin(request)
 		timing.auth += time.Since(started)
@@ -217,11 +252,12 @@ func (s *Server) login(ctx context.Context, body []byte, timing *requestTiming) 
 			return transport.RawReply{}, errors.New("LoginUser authentication returned an empty account ID")
 		}
 	}
+	phase = "create_session"
 	game, token, err := newGameSession(accountID, s.now(), s.sessionTTL)
 	if err != nil {
 		return transport.RawReply{}, err
 	}
-	requests := []player.Request{{Path: "/LoginUser", Body: request}}
+	phase = "request_identity"
 	identity, digest, err := requestIdentity(game, requests)
 	if err != nil {
 		clear(game.key)
@@ -232,10 +268,12 @@ func (s *Server) login(ctx context.Context, body []byte, timing *requestTiming) 
 		clear(game.key)
 		return transport.RawReply{}, err
 	}
+	phase = "validate_login_response"
 	if len(response.Responses) != 1 {
 		clear(game.key)
-		return transport.RawReply{}, errors.New("login player response count invalid")
+		return transport.RawReply{}, fmt.Errorf("login player response count invalid: have=%d want=1", len(response.Responses))
 	}
+	phase = "encode_login_response"
 	started = time.Now()
 	encoded, err := protocol.Encode(3, response.Responses[0].Body, cryptox.Key(), s.now().UnixMilli())
 	timing.encode += time.Since(started)

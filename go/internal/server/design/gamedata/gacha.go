@@ -39,6 +39,7 @@ type InfiniteGachaDesign struct {
 
 type CharacterDesign struct {
 	ID                 uint64
+	Element            uint64
 	GrowthCharacterIDs []uint64 // Permanent CharTable IDs sharing this costume's UniqueCharId.
 	HP                 uint64
 	CostumeMaxLevel    uint64
@@ -67,6 +68,7 @@ type RegularGacha struct {
 	RewardGroup             *CostumeRewardGroup
 	FixedCostumeID          uint64
 	TicketIDs               []uint64
+	TicketOnly              bool
 }
 
 type GachaGroupDesign struct {
@@ -219,7 +221,7 @@ func NewRegularGachaCatalog(gachas map[uint64]RegularGacha, characters map[uint6
 	}
 	maps.Copy(catalog.characters, characters)
 	for id, gacha := range gachas {
-		if id == 0 || gacha.ID != id || gacha.Count <= 0 || (gacha.PriceType != 2 && gacha.PriceType != 3 && gacha.PriceType != 19) || gacha.Price == 0 {
+		if id == 0 || gacha.ID != id || gacha.Count <= 0 || (!gacha.TicketOnly && ((gacha.PriceType != 2 && gacha.PriceType != 3 && gacha.PriceType != 19) || gacha.Price == 0)) || (gacha.TicketOnly && (gacha.PriceType != 0 || gacha.Price != 0 || len(gacha.TicketIDs) == 0)) {
 			return nil, errors.New("gamedata: invalid regular gacha definition")
 		}
 		if gacha.RewardGroup == nil {
@@ -243,7 +245,7 @@ func NewRegularGachaCatalog(gachas map[uint64]RegularGacha, characters map[uint6
 // AddGroupDesign supports small, schema-accurate fixtures. Production uses
 // loadGroupsAndFixed to read the same fields from the live GameData tables.
 func (c *RegularGachaCatalog) AddGroupDesign(group GachaGroupDesign, fixed GachaFixedDesign) error {
-	if c == nil || group.ID == 0 || group.PointCount == 0 {
+	if c == nil || group.ID == 0 || (group.PointCount == 0 && group.GachaSubType != 2) {
 		return errors.New("gamedata: invalid gacha group")
 	}
 	if group.OneTimeGachaID != 0 {
@@ -869,9 +871,9 @@ func LoadActiveGachaForSchedules(root, version string, scheduleGroupIDs, stepUpG
 	return LoadActiveGacha(root, version, costume, equipment, stepUpGroupIDs)
 }
 
-// permanentGachaGroupIDs returns static selection and ordinary equipment groups. ScheduleType=0
+// permanentGachaGroupIDs returns static selection, element, and ordinary equipment groups. ScheduleType=0
 // groups are deliberately absent from the dynamic schedule response; the
-// selection or shared pity/point metadata distinguishes these banners from
+// subtype or shared pity/point metadata distinguishes these banners from
 // content-ticket banners handled by other flows.
 func permanentGachaGroupIDs(root, version string) ([]uint64, error) {
 	db, closeDB, err := openStatDatabase(root, version)
@@ -895,6 +897,8 @@ func permanentGachaGroupIDs(root, version string) ([]uint64, error) {
 		selectCounts, _ := packedInts(raw, 29)
 		types, _ := packedInts(raw, 17)
 		if len(types) == 1 && types[0] == 1 && len(subTypes) == 1 && subTypes[0] == 1 && len(selectCounts) == 1 && selectCounts[0] != 0 {
+			result = append(result, id)
+		} else if len(types) == 1 && types[0] == 1 && len(subTypes) == 1 && subTypes[0] == 2 {
 			result = append(result, id)
 		} else if isPermanentEquipmentGachaGroup(raw) {
 			result = append(result, id)
@@ -982,7 +986,7 @@ func LoadRegularCostumeGachaGroups(root, version string, groupIDs, stepUpGroupID
 	if err := db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&defaults); err != nil {
 		return nil, fmt.Errorf("gamedata: gacha defaults: %w", err)
 	}
-	bonusCounts, err := packedInts(defaults, 48)
+	bonusCounts, err := packedInts(defaults, GameDefaultGachaEventAddFreeCount)
 	if err != nil || len(bonusCounts) > 1 {
 		return nil, errors.New("gamedata: malformed GachaEventAddFreeCount")
 	}
@@ -991,12 +995,13 @@ func LoadRegularCostumeGachaGroups(root, version string, groupIDs, stepUpGroupID
 			return nil, err
 		}
 	}
-	paidBonus, err := optionalScalar(defaults, 47)
+	paidBonus, err := optionalScalar(defaults, GameDefaultGachaEventAddDailyPayGachaCount)
 	if err != nil || paidBonus > 256 {
 		return nil, errors.New("gamedata: malformed GachaEventAddDailyPayGachaCount")
 	}
 	catalog.gachaEventAddDailyPayCount = paidBonus
 	gachaIDs := make(map[uint64]struct{})
+	elementGachaIDs := make(map[uint64]bool)
 	for _, groupID := range groupIDs {
 		var raw []byte
 		if err := db.QueryRow("SELECT ProtoBuf FROM GachaGroupTable WHERE id=?", groupID).Scan(&raw); err != nil {
@@ -1013,6 +1018,11 @@ func LoadRegularCostumeGachaGroups(root, version string, groupIDs, stepUpGroupID
 			}
 			if len(ids) == 1 && ids[0] != 0 {
 				gachaIDs[ids[0]] = struct{}{}
+				subType, err := optionalScalar(raw, 16)
+				if err != nil {
+					return nil, err
+				}
+				elementGachaIDs[ids[0]] = subType == 2
 			}
 		}
 	}
@@ -1049,8 +1059,9 @@ func LoadRegularCostumeGachaGroups(root, version string, groupIDs, stepUpGroupID
 		priceIDs, _ := packedInts(proto, 11)
 		priceTypes, _ := packedInts(proto, 12)
 		ticketIDs, _ := packedInts(proto, 8)
-		if len(counts) != 1 || len(groups) != 1 || len(prices) != 1 || len(priceTypes) != 1 ||
-			(priceTypes[0] != 2 && priceTypes[0] != 3 && priceTypes[0] != 19) {
+		ticketOnly := elementGachaIDs[id] && len(prices) == 0 && len(priceIDs) == 0 && len(priceTypes) == 0 && len(ticketIDs) != 0
+		if len(counts) != 1 || counts[0] == 0 || counts[0] > 256 || len(groups) != 1 || (!ticketOnly && (len(prices) != 1 || len(priceTypes) != 1 ||
+			(priceTypes[0] != 2 && priceTypes[0] != 3 && priceTypes[0] != 19))) {
 			return nil, fmt.Errorf("gamedata: malformed regular gacha %d", id)
 		}
 		var priceID uint64
@@ -1064,7 +1075,7 @@ func LoadRegularCostumeGachaGroups(root, version string, groupIDs, stepUpGroupID
 			return nil, fmt.Errorf("gamedata: regular gacha %d: %w", id, err)
 		}
 		rewardCount, err := costumeRewardCount(reward)
-		if err != nil || rewardCount != counts[0] {
+		if err != nil || (rewardCount != counts[0] && (!ticketOnly || rewardCount != 1 || reward.DropType != 0)) {
 			return nil, fmt.Errorf("gamedata: regular gacha %d reward count=%d want=%d: %w", id, rewardCount, counts[0], err)
 		}
 		pool, _ := costumeRewardPool(reward)
@@ -1116,7 +1127,11 @@ func LoadRegularCostumeGachaGroups(root, version string, groupIDs, stepUpGroupID
 		if (dailyPayCount == 0) != (dailyPayPrice == 0) {
 			return nil, fmt.Errorf("gamedata: regular gacha %d has incomplete daily paid design", id)
 		}
-		catalog.Gachas[id] = RegularGacha{Grades: catalog.grades, ID: id, Count: int(counts[0]), DailyPayGachaCount: dailyPayCount, DailyPayGachaPriceCount: dailyPayPrice, FreeCountDay: freeCount, PriceType: priceTypes[0], PriceID: priceID, Price: prices[0], Pool: pool, RewardGroup: program, FixedCostumeID: fixedCostumeID, TicketIDs: ticketIDs}
+		var priceType, price uint64
+		if !ticketOnly {
+			priceType, price = priceTypes[0], prices[0]
+		}
+		catalog.Gachas[id] = RegularGacha{TicketOnly: ticketOnly, Grades: catalog.grades, ID: id, Count: int(counts[0]), DailyPayGachaCount: dailyPayCount, DailyPayGachaPriceCount: dailyPayPrice, FreeCountDay: freeCount, PriceType: priceType, PriceID: priceID, Price: price, Pool: pool, RewardGroup: program, FixedCostumeID: fixedCostumeID, TicketIDs: ticketIDs}
 		catalog.recordPoolGrades(catalog.Gachas[id])
 	}
 	if err := catalog.loadGroupsAndFixed(db); err != nil {
@@ -1474,6 +1489,11 @@ func loadGachaCharacterDesign(db *sql.DB, costumeID uint64) (CharacterDesign, er
 	if err != nil {
 		return CharacterDesign{}, err
 	}
+	element, err := optionalScalar(character, 6)
+	if err != nil || element > 5 {
+		return CharacterDesign{}, fmt.Errorf("gamedata: character %d invalid element", characterID)
+	}
+	costume.Element = element
 	costume.ID = characterID
 	costume.GrowthCharacterIDs = family
 	costume.HP = uint64(hp)

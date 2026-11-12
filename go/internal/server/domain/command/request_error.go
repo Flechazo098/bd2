@@ -6,6 +6,7 @@ import "fmt"
 type RequestError struct {
 	Path     string
 	Sequence uint64
+	Stage    string
 	Cause    error
 }
 

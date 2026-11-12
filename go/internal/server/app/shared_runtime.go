@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bd2server/internal/server/design/gamedata"
+	"bd2server/internal/server/domain/battle"
 	"bd2server/internal/server/domain/battle/pvp"
 	"bd2server/internal/server/domain/ranking"
 	"bd2server/internal/server/domain/social"
@@ -117,6 +118,9 @@ func (s *sharedRuntime) Consume(ctx context.Context, event outbox.Pending) error
 	}
 	if event.Envelope.Event.Topic == "fishing.projection" {
 		return s.rooms.updateFishing(ctx, event)
+	}
+	if event.Envelope.Event.Topic == battle.RecordCodeTopic {
+		return s.consumeRecordCode(ctx, event)
 	}
 	if event.Envelope.Event.Topic == "player.directory" {
 		return s.directory.consume(ctx, event)

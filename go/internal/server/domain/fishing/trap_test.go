@@ -53,11 +53,14 @@ func TestTrapOfflineCatchPreviewClaimAndReopen(t *testing.T) {
 	call("/FishingBiteFishStaminaUpdate", row(2, ^uint64(9)))
 	call("/FishingBiteEnd", nil)
 	upgrade := call("/FishingBoatUpgrade", nil)
-	if int64(num(upgrade, 2)) != now.Unix() {
+	if !time.UnixMilli(int64(num(upgrade, 2))).Equal(now) {
 		t.Fatal("boat upgrade did not place trap")
 	}
 	now = now.Add(30 * time.Hour)
 	preview := call("/FishingTrapInfo", nil)
+	if !time.UnixMilli(int64(num(preview, 1))).Equal(now.Add(-30 * time.Hour)) {
+		t.Fatal("trap preview receipt is not a native millisecond timestamp")
+	}
 	var catches int
 	if err := wire.Walk(preview, func(f wire.Field) error {
 		if f.Number == 2 {
@@ -111,6 +114,24 @@ func TestTrapOfflineCatchPreviewClaimAndReopen(t *testing.T) {
 	if num(call("/FishingTrapInfo", nil), 3) != 0 {
 		t.Fatal("claimed trap retained unclaimed experience")
 	}
+	// 2.38.11 FishingBoatUpgrade collects the trap first (auto-sell here) and
+	// reports the resulting fishing level, experience and experience gained.
+	d.Tables["FishingBoatTable"] = append(d.Tables["FishingBoatTable"], row(8, 3, 5, 3, 6, 3600, 7, 1))
+	d.Tables["FishingFishTable"][0] = append(d.Tables["FishingFishTable"][0], row(6, 30, 8, 3)...)
+	d.Tables["FishingPricePremiumDefaultTable"] = [][]byte{wire.AppendBytes(row(2, 1000, 3, 0), 4, binary.LittleEndian.AppendUint32(nil, math.Float32bits(1)))}
+	now = now.Add(30 * time.Hour)
+	pending := call("/FishingTrapInfo", nil)
+	sales := s.economy.(*countingEconomy).calls
+	upgraded := call("/FishingBoatUpgrade", row(2, 1))
+	if num(upgraded, 1) != 3 || num(pending, 3) == 0 || num(upgraded, 6) != num(pending, 3) || num(upgraded, 4) != num(pending, 4) || num(upgraded, 5) != num(pending, 5) {
+		t.Fatalf("boat upgrade trap settlement %x, preview %x", upgraded, pending)
+	}
+	if len(s.state.Fish) != 25 || s.state.Level != num(pending, 4) || s.state.Exp != num(pending, 5) || s.economy.(*countingEconomy).calls <= sales {
+		t.Fatal("auto-sold trap catch reached the fish inventory or skipped the sale")
+	}
+	if num(call("/FishingTrapInfo", nil), 3) != 0 {
+		t.Fatal("boat upgrade left the trap catch unclaimed")
+	}
 }
 
 func TestTrapUnknownSpeciesFailInsteadOfRenormalizingPool(t *testing.T) {
@@ -141,5 +162,60 @@ func TestTrapUnknownSpeciesFailInsteadOfRenormalizingPool(t *testing.T) {
 	}
 	if trap.Cursor != now.Unix() || len(s.state.Fish) != 0 || s.state.Exp != 0 {
 		t.Fatal("failed trap attempts did not consume elapsed slots without rewards")
+	}
+}
+
+func TestTrapEarlyRepeatClaimPreservesPlacementAndNextCatch(t *testing.T) {
+	s, ctx, d := fishingFixture(t)
+	ctx.Emit = func(command.Event) error { return nil }
+	now := time.Unix(2000000000, 0)
+	s.now = func() time.Time { return now }
+	d.Tables["FishingDefaultTable"][0] = append(d.Tables["FishingDefaultTable"][0], row(17, 999, 18, 13, 19, 86400, 20, 2)...)
+	d.Tables["FishingBoatTable"] = append(d.Tables["FishingBoatTable"], row(8, 2, 5, 2, 6, 3600, 7, 1))
+	d.Tables["FishingGradePoolTable"] = append(d.Tables["FishingGradePoolTable"], row(3, 13, 2, 1, 4, 1, 5, 2))
+	d.Tables["FishingFishPoolTable"] = append(d.Tables["FishingFishPoolTable"], row(1, 12, 2, 999, 3, 1, 4, 1))
+	s.state.Boat = 2
+	s.state.Collection[12] = Collection{Min: 10, Max: 20, Created: now.Unix() - 1}
+	var seq uint64
+	call := func(path string, fields []byte) []byte {
+		t.Helper()
+		seq++
+		_, body, _, err := s.Handle(ctx, path, append(row(1, seq), fields...))
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		return body
+	}
+	placed := call("/FishingTrapInfo", nil)
+	receipt := num(placed, 1)
+	placedAt := time.UnixMilli(int64(receipt))
+	if !placedAt.Equal(now) {
+		t.Fatalf("native client placement timestamp=%s want%s", placedAt, now)
+	}
+	now = now.Add(2 * time.Second)
+	early := call("/FishingTrapCumulativeReward", row(2, 1))
+	if num(early, 1) != receipt || num(early, 3) != 1 || num(early, 4) != 0 || num(early, 5) != 0 || len(s.state.Fish) != 0 {
+		t.Fatalf("early auto-sale changed placement or granted a reward: %x", early)
+	}
+	trap, err := loadTrap(ctx)
+	if err != nil || trap.Receipt != placedAt.Unix() || trap.Cursor != placedAt.Unix() {
+		t.Fatal("early claim postponed the next catch", trap, err)
+	}
+	if elapsed := now.Sub(time.UnixMilli(int64(num(early, 1)))); elapsed != 2*time.Second || elapsed >= time.Hour {
+		t.Fatalf("client would enable collection before its next frequency: elapsed=%s", elapsed)
+	}
+	now = now.Add(3598 * time.Second)
+	claim := call("/FishingTrapCumulativeReward", nil)
+	if num(claim, 5) != 10 || len(s.state.Fish) != 1 || s.state.Exp != 10 {
+		t.Fatal("early claim swallowed the first elapsed catch", err)
+	}
+	claimedAt := num(claim, 1)
+	if !time.UnixMilli(int64(claimedAt)).Equal(now) {
+		t.Fatal("claim receipt is not the new native millisecond placement time")
+	}
+	now = now.Add(2 * time.Second)
+	repeated := call("/FishingTrapCumulativeReward", row(2, 1))
+	if num(repeated, 1) != claimedAt || num(repeated, 5) != 0 || len(s.state.Fish) != 1 || s.state.Exp != 10 {
+		t.Fatal("immediate second claim failed to preserve rewards and timer")
 	}
 }

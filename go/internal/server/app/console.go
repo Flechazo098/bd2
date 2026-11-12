@@ -36,7 +36,7 @@ func openConsole(c *configuration, design *designCatalog, seeds *seedCatalog, au
 			if err != nil {
 				return nil, err
 			}
-			return []admin.Player{{AccountID: "local-owner", UID: strconv.FormatUint(owner, 10), Name: "本地玩家", Active: true}}, nil
+			return []admin.Player{{AccountID: "local-owner", UID: strconv.FormatUint(owner, 10), NameKey: "console.players.local", Active: true}}, nil
 		}
 		profiles, err := authStore.Players(ctx)
 		if err != nil {

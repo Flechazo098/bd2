@@ -133,10 +133,10 @@ func (s *EquipmentInventory) handleEquipmentStorage(ctx command.Context, path st
 	}
 	entry := (*source)[at]
 	if entry.ID != id || entry.UseChar != 0 || (s.pendingReroll != nil && s.pendingReroll.Equipment.InvenIndex == index) {
-		return 0, nil, true, errors.New("inventory: equipment identity, assignment or pending operation mismatch")
+		return 0, nil, true, fmt.Errorf("inventory: equipment identity, assignment or pending operation mismatch (index=%d expected_id=%d actual_id=%d assigned_character=%d pending=%t)", index, id, entry.ID, entry.UseChar, s.pendingReroll != nil && s.pendingReroll.Equipment.InvenIndex == index)
 	}
 	if uint64(len(*target)) >= capacity {
-		return 0, nil, true, errors.New("inventory: equipment destination capacity exceeded")
+		return 0, nil, true, fmt.Errorf("inventory: equipment destination capacity exceeded (path=%s used=%d capacity=%d equipment=%d design=%d)", path, len(*target), capacity, index, entry.ID)
 	}
 	*source = slices.Delete(*source, at, at+1)
 	*target = append(*target, entry)

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bd2server/internal/common/i18n"
 	"bd2server/internal/server/domain/command"
 	"bd2server/internal/server/domain/social"
 	"bd2server/internal/server/protocol/wire"
@@ -189,9 +190,16 @@ func (p *playerInstance) Execute(ctx context.Context, request player.Command) (r
 	}
 	for index, item := range request.Requests {
 		var response player.Response
+		stage := "dispatch"
 		if isLogin {
+			stage = "login"
 			started := time.Now()
-			err = assembly.beginLogin(identity)
+			language, _, languageErr := wire.Varint(item.Body, 7)
+			err = languageErr
+			if err == nil {
+				assembly.missionService.SetLanguage(i18n.FromGameLanguage(language))
+				err = assembly.beginLogin(identity)
+			}
 			if err == nil {
 				response.Body, err = assembly.login.Login(identity, item.Body, request.LoginSessionKey)
 				response.PacketCode = 3
@@ -203,6 +211,7 @@ func (p *playerInstance) Execute(ctx context.Context, request player.Command) (r
 				assembly.achievementObserver.BeginLogin(identity)
 			}
 			for _, observer := range assembly.observers {
+				stage = "before_dispatch"
 				if err = observer.BeforeDispatch(identity, item.Path, item.Body); err != nil {
 					break
 				}
@@ -210,6 +219,7 @@ func (p *playerInstance) Execute(ctx context.Context, request player.Command) (r
 			reply.Timing.Observer += time.Since(started)
 			if err == nil {
 				started = time.Now()
+				stage = "dispatch"
 				if friendResponse, found := friendResponses[index]; found {
 					response = friendResponse
 				} else if plan := socialPlans[index]; plan != nil {
@@ -227,6 +237,7 @@ func (p *playerInstance) Execute(ctx context.Context, request player.Command) (r
 			if err == nil {
 				started = time.Now()
 				for _, observer := range assembly.observers {
+					stage = "after_dispatch"
 					var notify []byte
 
 					notify, err = observer.AfterDispatch(identity, item.Path, item.Body, response.Body)
@@ -240,7 +251,7 @@ func (p *playerInstance) Execute(ctx context.Context, request player.Command) (r
 		}
 		if err != nil {
 			sequence, _, _ := wire.Varint(item.Body, 1)
-			return reply, failCommand(&command.RequestError{Path: item.Path, Sequence: sequence, Cause: err})
+			return reply, failCommand(&command.RequestError{Path: item.Path, Sequence: sequence, Stage: stage, Cause: err})
 		}
 
 		reply.Responses = append(reply.Responses, response)
@@ -355,6 +366,15 @@ func (p *playerAssembly) beginLogin(ctx command.Context) error {
 		return err
 	}
 	if err := p.cafeteriaService.ReconcileIntroduction(ctx); err != nil {
+		return err
+	}
+	if err := p.fishingService.ReconcileTrapUnlock(ctx); err != nil {
+		return err
+	}
+	if _, err := p.avatarService.ReconcileUnlockTickets(ctx); err != nil {
+		return err
+	}
+	if err := p.worldService.ReconcileContentTickets(ctx); err != nil {
 		return err
 	}
 	if err := p.worldService.ClaimOpenFieldPacks(ctx); err != nil {

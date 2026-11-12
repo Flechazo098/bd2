@@ -1,0 +1,10 @@
+{
+  "daily.mission.title": "日常任務到期補發",
+  "daily.mission.body": "日常週期 %s 已結束。任務 %d/%d 已完成但未領取，獎勵由系統自動補發。",
+  "daily.section.title": "日常階段獎勵到期補發",
+  "daily.section.body": "日常週期 %s 已結束。階段獎勵 %d 已達成但未領取，獎勵由系統自動補發。",
+  "weekly.mission.title": "每週任務到期補發",
+  "weekly.mission.body": "每週週期 %s 已結束。任務 %d/%d 已完成但未領取，獎勵由系統自動補發。",
+  "weekly.section.title": "每週階段獎勵到期補發",
+  "weekly.section.body": "每週週期 %s 已結束。階段獎勵 %d 已達成但未領取，獎勵由系統自動補發。"
+}

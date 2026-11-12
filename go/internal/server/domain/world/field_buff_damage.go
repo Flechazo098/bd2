@@ -16,10 +16,10 @@ func (s *Service) AttachFieldBuffRuntime(design map[uint64]gamedata.FieldBuffDes
 func (s *Service) applyMonsterFieldDamage(ctx command.Context, pack int, id uint64, identity string) ([][]byte, error) {
 	r, ok := s.fieldBuffs[id]
 	if !ok || (r.Type != 4 && r.Type != 5) || r.TargetType > 2 || math.IsNaN(r.Value) || math.IsInf(r.Value, 0) || r.Value < 0 {
-		return nil, fmt.Errorf("world: invalid damaging field buff")
+		return nil, fmt.Errorf("world: invalid damaging field buff: pack=%d buff=%d found=%t type=%d target_type=%d value=%v", pack, id, ok, r.Type, r.TargetType, r.Value)
 	}
 	if s.characters == nil || s.decks == nil {
-		return nil, fmt.Errorf("world: field health runtime unavailable")
+		return nil, fmt.Errorf("world: field health runtime unavailable: pack=%d buff=%d characters_available=%t decks_available=%t", pack, id, s.characters != nil, s.decks != nil)
 	}
 	indices, e := s.fieldBuffTargets(ctx, pack, r.TargetType)
 	if e != nil {
@@ -29,7 +29,7 @@ func (s *Service) applyMonsterFieldDamage(ctx command.Context, pack int, id uint
 	for _, index := range indices {
 		c, found := s.characters.Find(ctx, index)
 		if !found {
-			return nil, fmt.Errorf("world: field character missing")
+			return nil, fmt.Errorf("world: field character missing: pack=%d buff=%d character_index=%d target_type=%d", pack, id, index, r.TargetType)
 		}
 		hp, e := s.characters.CurrentHealth(ctx, c.InvenIndex)
 		if e != nil {
@@ -64,7 +64,7 @@ func (s *Service) applyMonsterFieldDamage(ctx command.Context, pack int, id uint
 
 func (s *Service) fieldBuffTargets(ctx command.Context, pack int, target uint64) ([]uint64, error) {
 	if target > 2 || s.decks == nil {
-		return nil, fmt.Errorf("world: invalid field buff target")
+		return nil, fmt.Errorf("world: invalid field buff target: pack=%d target_type=%d maximum_target_type=2 decks_available=%t", pack, target, s.decks != nil)
 	}
 	var indices []uint64
 	if s.decks.FieldControlType() == 2 && s.questDifficulty(pack) == 0 && s.storyRoster != nil {

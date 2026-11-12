@@ -23,7 +23,7 @@ func LoadFieldResetSchedule(root, version string) (FieldResetSchedule, error) {
 	if err = db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&raw); err != nil {
 		return FieldResetSchedule{}, err
 	}
-	times, found, err := wire.Bytes(raw, 23)
+	times, found, err := wire.Bytes(raw, GameDefaultDailyResetTime)
 	if err != nil || !found {
 		return FieldResetSchedule{}, fmt.Errorf("gamedata: missing field daily reset time")
 	}
@@ -38,7 +38,7 @@ func LoadFieldResetSchedule(root, version string) (FieldResetSchedule, error) {
 			return FieldResetSchedule{}, fmt.Errorf("gamedata: invalid daily reset time")
 		}
 	}
-	day, _, err := wire.Varint(raw, 97)
+	day, _, err := wire.Varint(raw, GameDefaultResetDayOfWeek)
 	if err != nil || day > 6 {
 		return FieldResetSchedule{}, fmt.Errorf("gamedata: invalid weekly reset day")
 	}

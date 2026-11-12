@@ -65,6 +65,7 @@ func (p *playerAssembly) events(ctx command.Context) error {
 		return fmt.Errorf("load fishing state: %w", err)
 	}
 	p.fishingService.AttachProgress(p.recordMission)
+	p.fishingService.AttachContentTickets(p.contentCredentials)
 	if err := p.login.AttachFishing(func() loginprotocol.FishingState {
 		state := p.fishingService.Profile()
 		return loginprotocol.FishingState{AP: state.MultiAP, FishSlots: state.FishSlots, RodSlots: state.RodSlots, ItemSlots: state.ItemSlots}
@@ -82,6 +83,9 @@ func (p *playerAssembly) events(ctx command.Context) error {
 		return fmt.Errorf("attach event field packs: %w", err)
 	}
 	p.battleService.AttachEventBattle(p.eventPlayService)
+	if p.shared != nil {
+		p.battleService.AttachRecordCodes(p.shared.recordCode)
+	}
 	p.eventActionsService, err = eventactions.Open(ctx, p.gameplayStore, p.design.eventActionsDesign, p.eventRegistry, p.eventEconomy)
 	if err != nil {
 		return fmt.Errorf("load event action state: %w", err)

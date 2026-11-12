@@ -364,7 +364,7 @@ func (s *EquipmentInventory) smeltingEquipmentLocked(index uint64) (int, Equipme
 	entry := s.owned.Equipment[position]
 	design, ok := s.smelting.Equipment[entry.ID]
 	if !ok || entry.Level != design.MaxLevel || len(entry.Rank) != 3 {
-		return -1, Equipment{}, fmt.Errorf("player: equipment %d is not ready for smelting", index)
+		return -1, Equipment{}, fmt.Errorf("player: equipment %d is not ready for smelting (design=%d found=%t level=%d required_level=%d rank_slots=%d required_rank_slots=3)", index, entry.ID, ok, entry.Level, design.MaxLevel, len(entry.Rank))
 	}
 	if _, err := s.smelting.Score(entry.ID, entry.Rank); err != nil {
 		return -1, Equipment{}, fmt.Errorf("player: equipment %d has invalid smelting rank: %w", index, err)
@@ -387,7 +387,7 @@ func validateSmeltingMaterials(costs []gamedata.PromotionCost, materials []Item)
 		}
 	}
 	if len(got) != len(want) {
-		return 0, 0, errors.New("player: equipment smelting material kinds mismatch")
+		return 0, 0, fmt.Errorf("player: equipment smelting material kinds mismatch (expected=%v actual=%v)", want, got)
 	}
 	for key, count := range want {
 		if got[key] != count {
@@ -407,8 +407,11 @@ func (s *EquipmentInventory) selectSmeltingCosts(ctx command.Context, costs []ga
 		count := cost.Count * attempts
 		switch cost.Type {
 		case 4:
-			if cost.ID != 0 || gold != 0 || !s.wallet.CanSpendGold(count) {
-				return nil, 0, errors.New("player: insufficient equipment smelting gold")
+			if cost.ID != 0 || gold != 0 {
+				return nil, 0, fmt.Errorf("player: insufficient equipment smelting gold (type=%d id=%d have=%d required=%d attempts=%d reason=invalid_cost)", cost.Type, cost.ID, s.wallet.state.Gold, count, attempts)
+			}
+			if !s.wallet.CanSpendGold(count) {
+				return nil, 0, fmt.Errorf("player: insufficient equipment smelting gold (type=%d id=%d have=%d required=%d attempts=%d)", cost.Type, cost.ID, s.wallet.state.Gold, count, attempts)
 			}
 			gold = count
 			result = append(result, Item{Type: 4, Count: count})
@@ -445,7 +448,7 @@ func (s *EquipmentInventory) commitSmeltingLocked(ctx command.Context,
 		return Currency{}, 0, errors.New("player: equipment smelting request was already committed")
 	}
 	if nextWallet.Gold < gold {
-		return Currency{}, 0, errors.New("player: insufficient gold for equipment smelting")
+		return Currency{}, 0, fmt.Errorf("player: insufficient gold for equipment smelting (currency_type=4 have=%d required=%d)", nextWallet.Gold, gold)
 	}
 	nextWallet.Gold -= gold
 	nextWallet.Spent[identity] = true
@@ -492,14 +495,14 @@ func (s *EquipmentInventory) commitSmeltingLocked(ctx command.Context,
 
 func consumeOwnedItem(next *ownedSnapshot, want Item) error {
 	if next == nil || want.InvenIndex == 0 || want.ID == 0 || want.Type == 0 || want.Count == 0 {
-		return errors.New("player: invalid item consumption")
+		return fmt.Errorf("player: invalid item consumption (inventory_present=%t index=%d type=%d id=%d count=%d)", next != nil, want.InvenIndex, want.Type, want.ID, want.Count)
 	}
 	for i, current := range next.Items {
 		if current.InvenIndex != want.InvenIndex {
 			continue
 		}
 		if current.ID != want.ID || current.Type != want.Type || current.Count < want.Count {
-			return fmt.Errorf("player: item %d consumption mismatch", want.InvenIndex)
+			return fmt.Errorf("player: item %d consumption mismatch (expected_type=%d expected_id=%d required=%d actual_type=%d actual_id=%d have=%d)", want.InvenIndex, want.Type, want.ID, want.Count, current.Type, current.ID, current.Count)
 		}
 		current.Count -= want.Count
 		if current.Count == 0 {
@@ -509,7 +512,7 @@ func consumeOwnedItem(next *ownedSnapshot, want Item) error {
 		}
 		return nil
 	}
-	return fmt.Errorf("player: item %d is not mutable-owned", want.InvenIndex)
+	return fmt.Errorf("player: item %d is not mutable-owned (type=%d id=%d required=%d)", want.InvenIndex, want.Type, want.ID, want.Count)
 }
 
 func validateOptionRerollMaterials(costs []gamedata.PromotionCost, materials []Item, conversion *gamedata.EquipmentOptionRerollConversion) (uint64, []Item, error) {
@@ -555,7 +558,7 @@ func validateOptionRerollMaterials(costs []gamedata.PromotionCost, materials []I
 		delete(actual, key)
 	}
 	if len(actual) != 0 {
-		return 0, nil, errors.New("player: EquipOptionReRoll material kinds mismatch")
+		return 0, nil, fmt.Errorf("player: EquipOptionReRoll material kinds mismatch (unexpected=%v)", actual)
 	}
 	return expected[[2]uint64{4, 0}], consumed, nil
 }
@@ -570,7 +573,7 @@ func (s *EquipmentInventory) commitOptionRerollLocked(ctx command.Context, pendi
 		return errors.New("player: equipment option reroll request was already committed")
 	}
 	if nextWallet.Gold < gold {
-		return errors.New("player: insufficient gold for equipment option reroll")
+		return fmt.Errorf("player: insufficient gold for equipment option reroll (currency_type=4 have=%d required=%d equipment=%d)", nextWallet.Gold, gold, pending.Equipment.InvenIndex)
 	}
 	nextWallet.Gold -= gold
 	nextWallet.Spent[identity] = true
@@ -672,7 +675,7 @@ func (s *EquipmentInventory) attemptUpgradeLocked(ctx command.Context, index uin
 		}
 	}
 	if len(got) != len(want) {
-		return Equipment{}, false, 0, nil, fmt.Errorf("player: equipment upgrade material kinds mismatch")
+		return Equipment{}, false, 0, nil, fmt.Errorf("player: equipment upgrade material kinds mismatch (equipment=%d expected=%v actual=%v)", index, want, got)
 	}
 	for key, count := range want {
 		if got[key] != count {
@@ -680,7 +683,7 @@ func (s *EquipmentInventory) attemptUpgradeLocked(ctx command.Context, index uin
 		}
 	}
 	if gold != 0 && !s.wallet.CanSpendGold(gold) {
-		return Equipment{}, false, 0, nil, errors.New("player: insufficient gold for equipment upgrade")
+		return Equipment{}, false, 0, nil, fmt.Errorf("player: insufficient gold for equipment upgrade (equipment=%d have=%d required=%d)", index, s.wallet.state.Gold, gold)
 	}
 	if len(items) != 0 {
 		if s.inventory == nil {

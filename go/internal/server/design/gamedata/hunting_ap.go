@@ -22,11 +22,11 @@ func LoadHuntingAPDesign(root, version string) (HuntingAPDesign, error) {
 	if e = db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&raw); e != nil {
 		return HuntingAPDesign{}, e
 	}
-	max, e := optionalScalar(raw, 56)
+	max, e := optionalScalar(raw, GameDefaultHuntingAPMax)
 	if e != nil {
 		return HuntingAPDesign{}, e
 	}
-	text, _, e := wire.Bytes(raw, 23)
+	text, _, e := wire.Bytes(raw, GameDefaultDailyResetTime)
 	if e != nil {
 		return HuntingAPDesign{}, e
 	}

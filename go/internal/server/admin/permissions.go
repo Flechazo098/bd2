@@ -34,9 +34,9 @@ type Ability struct {
 }
 
 var abilities = []Ability{
-	{Key: PermissionPlayers, Label: "查看玩家", Help: "查看玩家列表、UID 与背包设置。", Default: true},
-	{Key: PermissionMail, Label: "邮件发放", Help: "给自己的账号寄送物品和货币；只有服主能给其他玩家寄送。", Requires: []string{PermissionPlayers}},
-	{Key: PermissionItemStacks, Label: "不限物品堆叠", Help: "开关自己账号的物品堆叠上限，只能修改自己的账号。", Requires: []string{PermissionMail}},
+	{Key: PermissionPlayers, Label: "console.permission.players.view.label", Help: "console.permission.players.view.help", Default: true},
+	{Key: PermissionMail, Label: "console.permission.mail.send.label", Help: "console.permission.mail.send.help", Requires: []string{PermissionPlayers}},
+	{Key: PermissionItemStacks, Label: "console.permission.players.item_stacks.label", Help: "console.permission.players.item_stacks.help", Requires: []string{PermissionMail}},
 }
 
 type ConfigurationGrant struct {

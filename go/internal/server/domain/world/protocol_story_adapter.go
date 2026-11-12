@@ -138,7 +138,7 @@ func (s *Service) ApplyTalentFieldAbsorb(ctx command.Context, _ string, _ roster
 	for _, id := range ids {
 		obj, ok := design.Objects[int(id)]
 		if !ok || obj.MapID != int(mapID) || (obj.Type != 1 && obj.Type != 3) {
-			return nil, fmt.Errorf("world: absorption target is not an acquisition object")
+			return nil, fmt.Errorf("world: absorption target is not an acquisition object: pack=%d current_map=%d object=%d object_found=%t object_map=%d object_type=%d", pack, mapID, id, ok, obj.MapID, obj.Type)
 		}
 		bundle, e := s.openFieldObject(ctx, pack, obj.GroupID, int(id))
 		if e != nil {
@@ -258,13 +258,13 @@ func (s *Service) handleFieldResearch(ctx command.Context, request []byte) (int,
 		}
 	}
 	if !mapOK {
-		return 59, nil, true, fmt.Errorf("%w: research outside current map", ErrInvalidRequest)
+		return 59, nil, true, fmt.Errorf("%w: research outside current map: pack=%d object=%d saved_position_present=%t saved_pack=%d saved_difficulty=%d saved_map=%d allowed_maps=%v", ErrInvalidRequest, pack, id, saved, position.PackID, position.Difficulty, position.Position.MapID, obj.Maps)
 	}
 	// Quest interactions use QuestUpdate, while FieldObjectResearch grants the
 	// object's collection/reward after its quest interaction is no longer active.
 	for _, quest := range obj.InteractionQuests {
 		if _, active := s.state.QuestInPack(quest, pack, s.questDifficulty(pack)); active && !s.state.QuestCleared(quest, pack, s.questDifficulty(pack)) {
-			return 59, nil, true, fmt.Errorf("%w: research belongs to active quest", ErrInvalidRequest)
+			return 59, nil, true, fmt.Errorf("%w: research belongs to active quest: pack=%d object=%d quest=%d difficulty=%d", ErrInvalidRequest, pack, id, quest, s.questDifficulty(pack))
 		}
 	}
 	if obj.Type == 1 {
@@ -280,7 +280,7 @@ func (s *Service) handleFieldResearch(ctx command.Context, request []byte) (int,
 			}
 		}
 		if !eligible {
-			return 59, nil, true, fmt.Errorf("%w: research talent unavailable", ErrInvalidRequest)
+			return 59, nil, true, fmt.Errorf("%w: research talent unavailable: pack=%d object=%d character_store_available=%t eligible_character_design_count=%d", ErrInvalidRequest, pack, id, s.characters != nil, len(s.researchCharacters))
 		}
 	}
 	prior, err := s.state.ResearchObjects(ctx, pack)
@@ -294,7 +294,7 @@ func (s *Service) handleFieldResearch(ctx command.Context, request []byte) (int,
 				return 59, nil, true, e
 			}
 			if !found {
-				return 59, nil, true, fmt.Errorf("world: researched object reward receipt missing")
+				return 59, nil, true, fmt.Errorf("world: researched object reward receipt missing: pack=%d object=%d", pack, id)
 			}
 			// RewardItem is a delta. A fresh request for an already researched
 			// object must not credit that delta again on the client.
@@ -302,7 +302,7 @@ func (s *Service) handleFieldResearch(ctx command.Context, request []byte) (int,
 		}
 	}
 	if s.researchEconomy == nil {
-		return 59, nil, true, fmt.Errorf("world: research economy unavailable")
+		return 59, nil, true, fmt.Errorf("world: research economy unavailable: pack=%d object=%d collection=%d reward_type=%d reward_id=%d reward_count=%d", pack, id, obj.CollectionID, obj.Reward.Type, obj.Reward.ID, obj.Reward.Count)
 	}
 	var rewards []gamedata.Reward
 	if obj.Reward.Type != 0 && obj.Reward.Count > 0 {

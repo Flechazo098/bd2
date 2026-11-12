@@ -342,38 +342,7 @@ func (s *Service) handle(ctx command.Context, path string, b []byte, identity st
 		for _, id := range done {
 			s.mission(v, id).Claimed = true
 		}
-		// Completion-of-mission conditions are derived from durable claims,
-		// rather than a client-supplied total.
-		for _, t := range s.design.Missions {
-			if !s.availableTask(ctx, v, t) || (t.Type != 1001 && t.Type != 1002) {
-				continue
-			}
-			var completed uint64
-			for _, other := range s.design.Missions {
-				if !s.availableTask(ctx, v, other) || !s.mission(v, other.ID).Claimed {
-					continue
-				}
-				match := other.Group == t.Group
-				if len(t.Params) > 0 {
-					match = false
-					for _, n := range t.Params {
-						if n == other.Group || n == other.ID {
-							match = true
-						}
-					}
-				}
-				if match {
-					completed++
-				}
-			}
-			m := s.mission(v, t.ID)
-			if completed > t.Target {
-				completed = t.Target
-			}
-			if completed > m.Value {
-				m.Value = completed
-			}
-		}
+		s.reconcileMissionCompletions(ctx)
 		for _, pv := range s.passSchedules() {
 			if pv.Type == 5 && s.active(pv) && s.design.Passes[pv.ID].MissionGroup == v.ID {
 				s.pass(pv).Exp += exp

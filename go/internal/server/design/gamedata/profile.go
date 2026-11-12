@@ -44,7 +44,7 @@ func LoadProfileDesign(root, version string) (*ProfileDesign, error) {
 	if err = db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&raw); err != nil {
 		return nil, err
 	}
-	d.DefaultPortraitCostumeID, err = optionalScalar(raw, 29)
+	d.DefaultPortraitCostumeID, err = optionalScalar(raw, GameDefaultDefaultCostumeID)
 	if err != nil {
 		return nil, err
 	}

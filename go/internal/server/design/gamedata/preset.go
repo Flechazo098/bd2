@@ -23,6 +23,18 @@ func (d PresetDesign) Validate() error {
 	return nil
 }
 
+// priceLikeInventory applies the client's ExpandPopupUI price for Total War
+// and Colosseum preset slots: the inventory expansion price, not presetBuy*.
+func (d *PresetDesign) priceLikeInventory(defaults []byte) error {
+	var err error
+	if d.PriceType, err = optionalScalar(defaults, GameDefaultAddInvenPriceType); err != nil {
+		return err
+	}
+	d.PriceID = 0
+	d.Price, err = optionalScalar(defaults, GameDefaultAddInvenPriceCount)
+	return err
+}
+
 func LoadPresetDesign(root, version string) (*PresetDesign, error) {
 	db, release, err := OpenDatabase(root, version, "common")
 	if err != nil {
@@ -38,7 +50,7 @@ func loadPresetDesign(db *sql.DB) (*PresetDesign, error) {
 		return nil, err
 	}
 	d := &PresetDesign{}
-	for field, target := range map[int]*uint64{91: &d.BaseCount, 92: &d.Price, 93: &d.PriceID, 94: &d.PriceType, 95: &d.Maximum} {
+	for field, target := range map[int]*uint64{GameDefaultPresetBaseCount: &d.BaseCount, GameDefaultPresetBuyCount: &d.Price, GameDefaultPresetBuyID: &d.PriceID, GameDefaultPresetBuyType: &d.PriceType, GameDefaultPresetMaxCount: &d.Maximum} {
 		v, err := optionalScalar(raw, field)
 		if err != nil {
 			return nil, err

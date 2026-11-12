@@ -53,15 +53,33 @@ func exchangeCurrency(c *Currency, costs, rewards []gamedata.Reward) error {
 	}
 	for _, r := range costs {
 		v := value(r.Type)
-		if v == nil || r.ID != 0 || r.Count == 0 || *v < r.Count {
-			return fmt.Errorf("player: invalid or insufficient currency %d", r.Type)
+		if v == nil {
+			return fmt.Errorf("player: invalid or insufficient currency %d (id=%d required=%d have=0 reason=unsupported_type)", r.Type, r.ID, r.Count)
+		}
+		if r.ID != 0 {
+			return fmt.Errorf("player: invalid or insufficient currency %d (id=%d required=%d have=%d reason=nonzero_currency_id)", r.Type, r.ID, r.Count, *v)
+		}
+		if r.Count == 0 {
+			return fmt.Errorf("player: invalid or insufficient currency %d (id=%d required=%d have=%d reason=zero_cost)", r.Type, r.ID, r.Count, *v)
+		}
+		if *v < r.Count {
+			return fmt.Errorf("player: invalid or insufficient currency %d (id=%d required=%d have=%d reason=insufficient)", r.Type, r.ID, r.Count, *v)
 		}
 		*v -= r.Count
 	}
 	for _, r := range rewards {
 		v := value(r.Type)
-		if v == nil || r.ID != 0 || r.Count == 0 || *v > math.MaxInt64-r.Count || r.Count > math.MaxInt64 {
-			return fmt.Errorf("player: invalid or overflowing currency %d", r.Type)
+		if v == nil {
+			return fmt.Errorf("player: invalid or overflowing currency %d (id=%d amount=%d have=0 reason=unsupported_type)", r.Type, r.ID, r.Count)
+		}
+		if r.ID != 0 {
+			return fmt.Errorf("player: invalid or overflowing currency %d (id=%d amount=%d have=%d reason=nonzero_currency_id)", r.Type, r.ID, r.Count, *v)
+		}
+		if r.Count == 0 {
+			return fmt.Errorf("player: invalid or overflowing currency %d (id=%d amount=%d have=%d reason=zero_reward)", r.Type, r.ID, r.Count, *v)
+		}
+		if *v > math.MaxInt64-r.Count || r.Count > math.MaxInt64 {
+			return fmt.Errorf("player: invalid or overflowing currency %d (id=%d amount=%d have=%d reason=overflow)", r.Type, r.ID, r.Count, *v)
 		}
 		*v += r.Count
 	}

@@ -46,7 +46,7 @@ func (s *InventorySlots) Handle(ctx command.Context, path string, request []byte
 		return prior.code, append([]byte(nil), prior.body...), true, nil
 	}
 	if *current > rule.Maximum || count > rule.Maximum-*current {
-		return 0, nil, true, errors.New("player: inventory slot expansion exceeds GameData maximum")
+		return 0, nil, true, fmt.Errorf("player: inventory slot expansion exceeds GameData maximum (path=%s current=%d requested=%d maximum=%d)", path, *current, count, rule.Maximum)
 	}
 	cost, err := inventorySlotPrice(rule, *current, count)
 	if err != nil {
@@ -136,20 +136,14 @@ func (s *ContentOpenService) Handle(ctx command.Context, path string, request []
 		}
 		return contentOpenPacketCode, append([]byte(nil), receipt.Body...), true, nil
 	}
-	var prerequisite, complete bool
+	prerequisite := s.tickets.Has(ctx, s.design.Prerequisite.TicketID)
 	var bundle []byte
-	for _, item := range s.inventory.All(ctx) {
-		if item.Type != 19 || item.Count == 0 {
-			continue
+	item, complete := s.tickets.owned(ctx, s.design.Completion.TicketID)
+	if complete {
+		if item.Count != 1 || item.InvenIndex == 0 || item.InvenIndex > math.MaxInt64 {
+			return 0, nil, true, errors.New("player: invalid owned ContentOpen completion ticket")
 		}
-		prerequisite = prerequisite || item.ID == s.design.Prerequisite.TicketID
-		if item.ID == s.design.Completion.TicketID && !complete {
-			if item.Count != 1 || item.InvenIndex == 0 || item.InvenIndex > math.MaxInt64 {
-				return 0, nil, true, errors.New("player: invalid owned ContentOpen completion ticket")
-			}
-			complete = true
-			bundle = wire.AppendBytes(bundle, 1, ItemWire(item))
-		}
+		bundle = s.tickets.Bundle(ctx, s.design.Completion.TicketID)
 	}
 	if !complete {
 		if !prerequisite {
@@ -162,16 +156,14 @@ func (s *ContentOpenService) Handle(ctx command.Context, path string, request []
 		if level < max(s.design.Prerequisite.SquadLevel, s.design.Completion.SquadLevel) {
 			return 0, nil, true, errors.New("player: ContentOpen squad level is too low")
 		}
-		items, err := s.inventory.GrantOnce(ctx, "content-open:"+strconv.FormatUint(s.design.Completion.TicketID, 10), []gamedata.BattleReward{{Type: 19, ID: s.design.Completion.TicketID, Count: 1}})
+		granted, err := s.tickets.Ensure(ctx, s.design.Completion.TicketID, true)
 		if err != nil {
 			return 0, nil, true, fmt.Errorf("player: grant ContentOpen ticket: %w", err)
 		}
-		if len(items) != 1 {
+		if len(granted) == 0 {
 			return 0, nil, true, errors.New("player: ContentOpen grant marker has no completion ticket")
 		}
-		for _, item := range items {
-			bundle = wire.AppendBytes(bundle, 1, ItemWire(item))
-		}
+		bundle = append(bundle, granted...)
 	}
 	body := wire.AppendBytes(nil, 1, bundle)
 	state.Receipts[key] = contentOpenReceipt{Digest: digest, Body: body}
@@ -189,7 +181,11 @@ func NewContentOpenService(ctx command.Context, design *gamedata.ContentOpeningD
 	if design == nil || inventory == nil || store == nil || squadLevel == nil || design.Prerequisite.TicketID == 0 || design.Completion.TicketID == 0 || design.Completion.TicketID == design.Prerequisite.TicketID {
 		return nil, errors.New("player: incomplete ContentOpen service")
 	}
-	s := &ContentOpenService{design: design, inventory: inventory, store: store, squadLevel: squadLevel}
+	tickets, err := NewContentTickets(inventory, design.TicketTypes)
+	if err != nil {
+		return nil, err
+	}
+	s := &ContentOpenService{design: design, inventory: inventory, store: store, squadLevel: squadLevel, tickets: tickets}
 	if _, err := s.loadState(ctx); err != nil {
 		return nil, err
 	}

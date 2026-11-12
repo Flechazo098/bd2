@@ -365,6 +365,36 @@ func (s *Service) buyWithIdentity(ctx command.Context, request []byte, seq uint6
 	if identity == "" {
 		identity = s.requestIdentity(ctx, id, seq)
 	}
+	var elementDigest string
+	if group.GachaSubType == 2 {
+		element, _, parseErr := wire.Varint(request, 5)
+		if parseErr != nil {
+			return 146, nil, true, parseErr
+		}
+		design, err = s.regular.ElementGacha(id, element)
+		if err != nil {
+			return 146, nil, true, err
+		}
+		canonical := binary.AppendUvarint(nil, buyType)
+		canonical = binary.AppendUvarint(canonical, element)
+		var ticketCount uint64
+		for _, ticket := range tickets {
+			if ticket.Count > uint64(design.Count)-ticketCount {
+				return 146, nil, true, errors.New("gacha: invalid element ticket count")
+			}
+			ticketCount += ticket.Count
+			for _, value := range []uint64{ticket.InvenIndex, ticket.ID, ticket.Type, ticket.Count} {
+				canonical = binary.AppendUvarint(canonical, value)
+			}
+		}
+		if buyType != 1 || ticketCount != uint64(design.Count) {
+			return 146, nil, true, errors.New("gacha: element draw requires exact ticket payment")
+		}
+		elementDigest = fmt.Sprintf("%x", sha256.Sum256(canonical))
+		if response, found, replayErr := s.collection.GachaBatchResponse(ctx, identity+":response", elementDigest); found || replayErr != nil {
+			return 146, response, true, replayErr
+		}
+	}
 	grant, already := s.collection.Grant(identity)
 	isDailyFree := buyType == 0 && design.Count == 1 && design.FreeCountDay != 0 && knownGroup
 	var freeDailyLimit uint64
@@ -392,7 +422,7 @@ func (s *Service) buyWithIdentity(ctx command.Context, request []byte, seq uint6
 	}
 	isMoonrise := buyType == 3 && design.PriceType == 19 && design.PriceID != 0 && knownGroup && group.GachaSubType == 1 && group.SelectCount != 0 && group.CashProductID != 0
 	completionGrant := fmt.Sprintf("special-gacha:%d:%d", group.ID, id)
-	validOrdinary := buyType == 1 && (design.PriceType == 2 || design.PriceType == 3)
+	validOrdinary := buyType == 1 && (design.PriceType == 2 || design.PriceType == 3 || design.TicketOnly)
 	if !isDailyFree && !isDailyPaid && !isMoonrise && !validOrdinary {
 		priceType := uint64(0)
 		priceType = design.PriceType
@@ -452,7 +482,7 @@ func (s *Service) buyWithIdentity(ctx command.Context, request []byte, seq uint6
 			}
 			ticketCount += ticket.Count
 		}
-		if ticketCount > uint64(design.Count) || (buyType != 1 && ticketCount != 0) || (design.PriceType != 3 && ticketCount != 0) {
+		if ticketCount > uint64(design.Count) || (buyType != 1 && ticketCount != 0) || (!design.TicketOnly && design.PriceType != 3 && ticketCount != 0) {
 			return 146, nil, true, errors.New("gacha: invalid ticket count")
 		}
 		var roll []uint64
@@ -518,7 +548,7 @@ func (s *Service) buyWithIdentity(ctx command.Context, request []byte, seq uint6
 		switch {
 		case isDailyPaid:
 			charge, chargePaid = design.DailyPayGachaPriceCount, true
-		case !isDailyFree && !isMoonrise:
+		case !isDailyFree && !isMoonrise && !design.TicketOnly:
 			remaining := uint64(design.Count) - ticketCount
 			charge = design.Price / uint64(design.Count) * remaining
 			chargePaid = design.PriceType == 2
@@ -605,6 +635,11 @@ func (s *Service) buyWithIdentity(ctx command.Context, request []byte, seq uint6
 	}
 	if !already {
 		if err := s.recordHistory(ctx, identity, group.ID, id, buyType, uint64(design.Count), group.GachaType, group.PickUpCostumeID, response, grant, historyCost); err != nil {
+			return 146, nil, true, err
+		}
+	}
+	if elementDigest != "" {
+		if err := s.collection.RecordGachaBatch(ctx, identity+":response", elementDigest, response); err != nil {
 			return 146, nil, true, err
 		}
 	}

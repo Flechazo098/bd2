@@ -515,5 +515,18 @@
   "config.game.section.spine_recording.title": "상호작용 녹화",
   "config.game.section.spine_recording.help": "플레이어의 일러스트 상호작용을 저장하여 게임에서 재생합니다. 설정을 변경한 후 서버를 다시 시작하세요.",
   "config.game.field.spine_recording.download_base_url.label": "녹화 다운로드 기본 URL",
-  "config.game.field.spine_recording.download_base_url.help": "비워 두면 이 서버를 사용합니다. 사용자 지정 주소는 이 서버의 /client/spine-recordings/ 로 역방향 프록시해야 합니다. 녹화 경로와 접근 자격 정보는 자동으로 추가됩니다. 외부 공개 주소에는 HTTPS가 필요합니다."
+  "config.game.field.spine_recording.download_base_url.help": "비워 두면 이 서버를 사용합니다. 사용자 지정 주소는 이 서버의 /client/spine-recordings/ 로 역방향 프록시해야 합니다. 녹화 경로와 접근 자격 정보는 자동으로 추가됩니다. 외부 공개 주소에는 HTTPS가 필요합니다.",
+  "console.players.local": "로컬 플레이어",
+  "config.authentication.field.providers.key.discord.label": "Discord",
+  "config.authentication.field.providers.key.google.label": "Google",
+  "config.updates.field.countdown_minutes.help": "0이면 즉시 점검을 시작합니다. 대기 중인 클라이언트는 3분마다 서버를 확인하므로 그 외에는 최소 5분으로 설정하세요.",
+  "config.dev-tools.title": "개발 설정 재정의",
+  "config.dev-tools.section.format.title": "형식",
+  "config.dev-tools.field.version.label": "형식 버전",
+  "config.dev-tools.field.accounts.label": "계정",
+  "config.dev-tools.field.accounts.*.items.label": "아이템",
+  "config.dev-tools.field.accounts.*.items.unlimited_stacks.label": "아이템 중첩 제한 해제",
+  "config.problem.message.update_interval": "확인 간격은 10m 이상이어야 합니다(예: 6h).",
+  "config.problem.message.update_countdown": "카운트다운은 0(즉시 점검) 또는 5분 이상이어야 합니다.",
+  "config.problem.message.update_method": "설치 방식은 native, docker 또는 none이어야 합니다."
 }

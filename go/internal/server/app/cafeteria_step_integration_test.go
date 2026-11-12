@@ -70,13 +70,15 @@ func TestCafeteriaLoginRestoresAMissingDatingTicketOnce(t *testing.T) {
 	if got := g.itemCount(25, 26); got != 0 {
 		t.Fatalf("login restoration regranted the introduction box: decoration %d", got)
 	}
-	// Spend the restored ticket: the restoration identity must not grant again.
+	// A permanent credential is restored with the original instance, not a new grant.
+	var restoredIndex uint64
 	s = &trapPlayerScenario{factory: g.factory, owner: g.owner, account: g.account}
 	s.run(t, true, func(ctx command.Context, p *playerAssembly) {
 		items, err := p.ownedItems.SelectMutable(ctx, 19, ticket, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
+		restoredIndex = items[0].InvenIndex
 		if err := p.ownedItems.Consume(ctx, items); err != nil {
 			t.Fatal(err)
 		}
@@ -84,9 +86,17 @@ func TestCafeteriaLoginRestoresAMissingDatingTicketOnce(t *testing.T) {
 	g.reopen()
 	g.call("/LoginUser", nil)
 	g.call("/CafeteriaIntroductionStoryReward", nil)
-	if got, deco := g.itemCount(19, ticket), g.itemCount(25, 26); got != 0 || deco != 0 {
-		t.Fatalf("restoration repeated or regranted the box: ticket %d decoration %d", got, deco)
+	if got, deco := g.itemCount(19, ticket), g.itemCount(25, 26); got != 1 || deco != 0 {
+		t.Fatalf("permanent ticket was lost or introduction box repeated: ticket %d decoration %d", got, deco)
 	}
+	s = &trapPlayerScenario{factory: g.factory, owner: g.owner, account: g.account}
+	s.run(t, false, func(ctx command.Context, p *playerAssembly) {
+		for _, item := range p.ownedItems.All(ctx) {
+			if item.Type == 19 && item.ID == ticket && item.InvenIndex != restoredIndex {
+				t.Fatal("permanent credential restoration changed its inventory instance")
+			}
+		}
+	})
 }
 
 // MissionTable 301/3012 is guide STEP McPackQuestIdClear for pack1 quest3

@@ -306,11 +306,11 @@ func LoadMonsterHuntPresetDesign(root, version string) (*PresetDesign, error) {
 	if err = db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&raw); err != nil {
 		return nil, err
 	}
-	d.BaseCount, err = optionalScalar(raw, 84)
+	d.BaseCount, err = optionalScalar(raw, GameDefaultMHPresetBaseCount)
 	if err != nil {
 		return nil, err
 	}
-	d.Maximum, err = optionalScalar(raw, 85)
+	d.Maximum, err = optionalScalar(raw, GameDefaultMHPresetMaxCount)
 	if err != nil {
 		return nil, err
 	}

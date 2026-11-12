@@ -12,9 +12,9 @@ import (
 var ErrStoryCheckpointConflict = errors.New("world: story checkpoint conflict")
 
 func storyCheckpointConflict(pending, requested StoryCheckpoint) error {
-	return fmt.Errorf("%w: pending={pack=%d quest=%d difficulty=%d phase=%s} requested={pack=%d quest=%d difficulty=%d phase=%s}",
-		ErrStoryCheckpointConflict, pending.PackID, pending.QuestID, pending.Difficulty, pending.Phase,
-		requested.PackID, requested.QuestID, requested.Difficulty, requested.Phase)
+	return fmt.Errorf("%w: pending={id=%q pack=%d quest=%d difficulty=%d phase=%q map=%d timeline=%q object=%d talk=%d} requested={id=%q pack=%d quest=%d difficulty=%d phase=%q map=%d timeline=%q object=%d talk=%d}",
+		ErrStoryCheckpointConflict, pending.ID, pending.PackID, pending.QuestID, pending.Difficulty, pending.Phase, pending.MapID, pending.Timeline, pending.ObjectID, pending.SimpleTalkGroupID,
+		requested.ID, requested.PackID, requested.QuestID, requested.Difficulty, requested.Phase, requested.MapID, requested.Timeline, requested.ObjectID, requested.SimpleTalkGroupID)
 }
 
 type StoryCheckpoint struct {
@@ -120,17 +120,17 @@ func (s *Service) validateStoryCheckpoint(ctx command.Context, checkpoint StoryC
 	}
 	quests, exists := s.questsFor(ctx, checkpoint.PackID)
 	if !exists || !s.packUnlocked(ctx, checkpoint.PackID) || checkpoint.Difficulty != s.questDifficultyFor(checkpoint.PackID, checkpoint.QuestID) {
-		return fmt.Errorf("%w: checkpoint pack or difficulty unavailable", ErrInvalidRequest)
+		return fmt.Errorf("%w: checkpoint pack or difficulty unavailable: checkpoint=%q pack=%d quest=%d requested_difficulty=%d expected_difficulty=%d quests_available=%t", ErrInvalidRequest, checkpoint.ID, checkpoint.PackID, checkpoint.QuestID, checkpoint.Difficulty, s.questDifficultyFor(checkpoint.PackID, checkpoint.QuestID), exists)
 	}
 	if s.packDetailDesign == nil {
-		return fmt.Errorf("world: checkpoint map design unavailable")
+		return fmt.Errorf("world: checkpoint map design unavailable: checkpoint=%q pack=%d quest=%d map=%d", checkpoint.ID, checkpoint.PackID, checkpoint.QuestID, checkpoint.MapID)
 	}
 	maps, err := s.packDetailDesign(checkpoint.PackID)
 	if err != nil {
 		return err
 	}
 	if !slices.Contains(maps.MapIDs, checkpoint.MapID) {
-		return fmt.Errorf("%w: checkpoint map outside pack", ErrInvalidRequest)
+		return fmt.Errorf("%w: checkpoint map outside pack: checkpoint=%q pack=%d quest=%d requested_map=%d allowed_maps=%v", ErrInvalidRequest, checkpoint.ID, checkpoint.PackID, checkpoint.QuestID, checkpoint.MapID, maps.MapIDs)
 	}
 	quest, exists := quests[checkpoint.QuestID]
 	if !exists {
@@ -172,7 +172,11 @@ func (s *Service) validateFieldIntroCheckpoint(ctx command.Context, checkpoint S
 	if current != checkpoint.PackID || !s.packUnlocked(ctx, checkpoint.PackID) || intro == nil ||
 		checkpoint.QuestID != intro.ID || checkpoint.Difficulty != 0 || checkpoint.Phase != "accept" ||
 		checkpoint.Timeline != intro.AcceptCinemaName || checkpoint.ObjectID != 0 || checkpoint.SimpleTalkGroupID != 0 || !pack.MapIDs[checkpoint.MapID] {
-		return fmt.Errorf("%w: field introduction checkpoint unavailable", ErrInvalidRequest)
+		introQuest, introTimeline := 0, ""
+		if intro != nil {
+			introQuest, introTimeline = intro.ID, intro.AcceptCinemaName
+		}
+		return fmt.Errorf("%w: field introduction checkpoint unavailable: checkpoint=%q current_pack=%d requested_pack=%d quest=%d expected_quest=%d difficulty=%d phase=%q timeline=%q expected_timeline=%q object=%d talk=%d map=%d intro_present=%t map_allowed=%t", ErrInvalidRequest, checkpoint.ID, current, checkpoint.PackID, checkpoint.QuestID, introQuest, checkpoint.Difficulty, checkpoint.Phase, checkpoint.Timeline, introTimeline, checkpoint.ObjectID, checkpoint.SimpleTalkGroupID, checkpoint.MapID, intro != nil, pack.MapIDs[checkpoint.MapID])
 	}
 	return nil
 }

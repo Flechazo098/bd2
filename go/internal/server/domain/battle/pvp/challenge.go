@@ -1,6 +1,7 @@
 package pvp
 
 import (
+	"bd2server/internal/common/util"
 	"bd2server/internal/server/design/gamedata"
 	"bd2server/internal/server/domain/command"
 	"bd2server/internal/server/protocol/wire"
@@ -15,6 +16,13 @@ func (s *Service) matching(ctx command.Context, mode Mode, request []byte) ([]by
 	if e != nil {
 		return nil, e
 	}
+	direct := false
+	if mode == Colosseum {
+		direct, e = s.directMatching(season.ID)
+		if e != nil {
+			return nil, e
+		}
+	}
 	m := s.state.Modes[mode]
 	if err := s.reconcile(); err != nil {
 		return nil, err
@@ -23,6 +31,9 @@ func (s *Service) matching(ctx command.Context, mode Mode, request []byte) ([]by
 		return nil, fmt.Errorf("pvp: pending settlements must be projected before another match")
 	}
 	if m.Active != nil && m.Active.Season == season.ID {
+		if mode == Colosseum {
+			return colosseumMatching(m.Active, direct), nil
+		}
 		return append([]byte(nil), m.Active.MatchReply...), nil
 	}
 	if len(m.Attack.Deck) == 0 {
@@ -62,6 +73,9 @@ func (s *Service) matching(ctx command.Context, mode Mode, request []byte) ([]by
 	}
 	if count == 0 || count > 100 {
 		return nil, fmt.Errorf("pvp: unsupported matching count")
+	}
+	if direct {
+		count = 1
 	}
 	firstAttack := uint64(1)
 	if mode == Colosseum {
@@ -110,10 +124,14 @@ func (s *Service) matching(ctx command.Context, mode Mode, request []byte) ([]by
 	if mode == Mirror {
 		c.Selected = accepted[0].Profile.OwnerIndex
 		c.Started = false
-	} else if firstAttack == 0 {
-		c.FirstAttack = 1 + seed%2
 	} else {
-		c.FirstAttack = firstAttack
+		c.FirstAttack, e = firstAttackTeam(firstAttack, util.RandomUint64N)
+		if e != nil {
+			return nil, e
+		}
+		if direct {
+			c.Selected = accepted[0].Profile.OwnerIndex
+		}
 	}
 	if e = s.spendTickets(ctx, mode, season.ID, "pvp:challenge:"+c.ID, multiplier); e != nil {
 		return nil, e
@@ -121,7 +139,7 @@ func (s *Service) matching(ctx command.Context, mode Mode, request []byte) ([]by
 	if mode == Mirror {
 		c.MatchReply = mirrorMatching(c)
 	} else {
-		c.MatchReply = colosseumMatching(c)
+		c.MatchReply = colosseumMatching(c, direct)
 	}
 	if s.preparation != nil {
 		if err := s.preparation(ctx, mode, c.ID, cloneSnapshot(c.Attacker), append([]byte(nil), request...)); err != nil {
@@ -157,9 +175,19 @@ func (s *Service) start(ctx command.Context, mode Mode, request []byte) ([]byte,
 		}
 		return wire.AppendVarint(nil, 1, seed), nil
 	}
+	direct, e := s.directMatching(season.ID)
+	if e != nil {
+		return nil, e
+	}
 	owner, e := scalar(request, 2)
-	if e != nil || owner == 0 {
+	if e != nil || direct && owner != 0 || !direct && owner == 0 {
 		return nil, fmt.Errorf("pvp: invalid selected opponent")
+	}
+	if direct {
+		if len(c.Candidates) == 0 {
+			return nil, fmt.Errorf("pvp: direct challenge has no matched opponent")
+		}
+		owner = c.Candidates[0].Profile.OwnerIndex
 	}
 	if c.Started && c.Selected != owner {
 		return nil, fmt.Errorf("pvp: challenge opponent already selected")
@@ -383,4 +411,26 @@ func (s *Service) claim(ctx command.Context, mode Mode) ([]byte, error) {
 		return out, nil
 	}
 	return nil, fmt.Errorf("pvp: no unclaimed season entitlement")
+}
+
+func (s *Service) directMatching(season uint64) (bool, error) {
+	values, err := s.rules.Design.ColosseumRule(season, 3)
+	if err != nil || len(values) != 1 || values[0] > 1 {
+		return false, fmt.Errorf("pvp: invalid matching type")
+	}
+	return values[0] == 0, nil
+}
+
+func firstAttackTeam(rule uint64, draw func(uint64) (uint64, error)) (uint64, error) {
+	if rule == 0 {
+		value, err := draw(2)
+		if err != nil {
+			return 0, err
+		}
+		return 1 + value, nil
+	}
+	if rule > 2 {
+		return 0, fmt.Errorf("pvp: invalid first attack rule")
+	}
+	return rule, nil
 }

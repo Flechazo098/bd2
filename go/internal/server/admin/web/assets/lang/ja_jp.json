@@ -515,5 +515,18 @@
   "config.game.section.spine_recording.title": "インタラクション録画",
   "config.game.section.spine_recording.help": "プレイヤーのイラスト操作を保存し、ゲーム内で再生します。変更後はサーバーを再起動してください。",
   "config.game.field.spine_recording.download_base_url.label": "録画ダウンロードのベース URL",
-  "config.game.field.spine_recording.download_base_url.help": "空欄の場合はこのサーバーを使用します。独自のアドレスは、このサーバーの /client/spine-recordings/ にリバースプロキシしてください。録画パスとアクセス資格情報は自動で追加されます。外部公開には HTTPS が必要です。"
+  "config.game.field.spine_recording.download_base_url.help": "空欄の場合はこのサーバーを使用します。独自のアドレスは、このサーバーの /client/spine-recordings/ にリバースプロキシしてください。録画パスとアクセス資格情報は自動で追加されます。外部公開には HTTPS が必要です。",
+  "console.players.local": "ローカルプレイヤー",
+  "config.authentication.field.providers.key.discord.label": "Discord",
+  "config.authentication.field.providers.key.google.label": "Google",
+  "config.updates.field.countdown_minutes.help": "0 は即時メンテナンスです。それ以外は最低 5 分にしてください。待機中のクライアントは 3 分ごとにサーバーを確認します。",
+  "config.dev-tools.title": "開発用設定の上書き",
+  "config.dev-tools.section.format.title": "形式",
+  "config.dev-tools.field.version.label": "形式バージョン",
+  "config.dev-tools.field.accounts.label": "アカウント",
+  "config.dev-tools.field.accounts.*.items.label": "アイテム",
+  "config.dev-tools.field.accounts.*.items.unlimited_stacks.label": "アイテムのスタック数を無制限にする",
+  "config.problem.message.update_interval": "確認間隔は 10m 以上にしてください（例：6h）。",
+  "config.problem.message.update_countdown": "カウントダウンは 0（即時メンテナンス）または 5 分以上にしてください。",
+  "config.problem.message.update_method": "インストール方法は native、docker、none のいずれかにしてください。"
 }

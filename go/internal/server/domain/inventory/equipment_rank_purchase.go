@@ -26,7 +26,7 @@ func (s *EquipmentInventory) rankUpgradeBuy(ctx command.Context, request []byte)
 	}
 	offer, exists := s.rankPurchases.Products[[2]uint64{group, product}]
 	if !exists {
-		return 0, nil, true, errors.New("inventory: unknown equipment rank product")
+		return 0, nil, true, fmt.Errorf("inventory: unknown equipment rank product (group=%d product=%d equipment=%d)", group, product, index)
 	}
 	at := s.equipmentPositionLocked(index)
 	if at < 0 {
@@ -34,7 +34,7 @@ func (s *EquipmentInventory) rankUpgradeBuy(ctx command.Context, request []byte)
 	}
 	entry := s.owned.Equipment[at]
 	if !s.rankPurchases.Eligible[entry.ID] || entry.Level < 9 || (s.pendingReroll != nil && s.pendingReroll.Equipment.InvenIndex == index) {
-		return 0, nil, true, errors.New("inventory: equipment not eligible for rank purchase")
+		return 0, nil, true, fmt.Errorf("inventory: equipment not eligible for rank purchase (equipment=%d design=%d eligible=%t level=%d minimum_level=9 pending=%t)", index, entry.ID, s.rankPurchases.Eligible[entry.ID], entry.Level, s.pendingReroll != nil && s.pendingReroll.Equipment.InvenIndex == index)
 	}
 	current, err := s.smelting.Score(entry.ID, entry.Rank)
 	if err != nil {
@@ -45,7 +45,7 @@ func (s *EquipmentInventory) rankUpgradeBuy(ctx command.Context, request []byte)
 		return 0, nil, true, err
 	}
 	if current >= target {
-		return 0, nil, true, errors.New("inventory: rank purchase does not increase score")
+		return 0, nil, true, fmt.Errorf("inventory: rank purchase does not increase score (equipment=%d group=%d product=%d current=%d target=%d)", index, group, product, current, target)
 	}
 	var costs []Item
 	err = wire.Walk(request, func(field wire.Field) error {
@@ -66,7 +66,11 @@ func (s *EquipmentInventory) rankUpgradeBuy(ctx command.Context, request []byte)
 		return 0, nil, true, err
 	}
 	if len(costs) != 1 || costs[0].InvenIndex != 0 || costs[0].ID != offer.PriceID || costs[0].Type != offer.PriceType || costs[0].Count != offer.PriceCount {
-		return 0, nil, true, errors.New("inventory: rank purchase price mismatch")
+		var actual Item
+		if len(costs) > 0 {
+			actual = costs[0]
+		}
+		return 0, nil, true, fmt.Errorf("inventory: rank purchase price mismatch (equipment=%d group=%d product=%d expected_type=%d expected_id=%d expected_count=%d actual_entries=%d actual_index=%d actual_type=%d actual_id=%d actual_count=%d)", index, group, product, offer.PriceType, offer.PriceID, offer.PriceCount, len(costs), actual.InvenIndex, actual.Type, actual.ID, actual.Count)
 	}
 	identity := fmt.Sprintf("equip-rank-buy:%s:%s:%d:%d", ctx.SessionID, ctx.RequestID, seq, index)
 	if err := s.chargeRankPurchase(ctx, identity, offer.Key); err != nil {

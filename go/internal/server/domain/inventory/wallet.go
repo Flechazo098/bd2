@@ -119,14 +119,14 @@ func (s *Wallet) CanSpendGold(amount uint64) bool {
 // cannot charge the same promotion a second time.
 func (s *Wallet) SpendGoldOnce(ctx command.Context, identity string, amount uint64) (Currency, error) {
 	if identity == "" || amount == 0 {
-		return Currency{}, errors.New("player: invalid gold spend")
+		return Currency{}, fmt.Errorf("player: invalid gold spend (identity_present=%t amount=%d)", identity != "", amount)
 	}
 
 	if s.state.Spent[identity] {
 		return s.state.Currency, nil
 	}
 	if s.state.Gold < amount {
-		return Currency{}, errors.New("player: insufficient gold")
+		return Currency{}, fmt.Errorf("player: insufficient gold (currency_type=4 have=%d required=%d)", s.state.Gold, amount)
 	}
 	next := cloneWallet(s.state)
 	next.Gold -= amount
@@ -152,7 +152,7 @@ func (s *Wallet) SpendJewelryOnce(ctx command.Context, identity string, amount u
 
 func (s *Wallet) SpendTotalJewelryOnce(ctx command.Context, identity string, amount uint64) (Currency, error) {
 	if identity == "" || amount == 0 {
-		return Currency{}, errors.New("player: invalid wallet spend")
+		return Currency{}, fmt.Errorf("player: invalid wallet spend (identity_present=%t amount=%d mode=total_jewelry)", identity != "", amount)
 	}
 	if s.state.Spent[identity] {
 		return s.state.Currency, nil
@@ -161,7 +161,7 @@ func (s *Wallet) SpendTotalJewelryOnce(ctx command.Context, identity string, amo
 	free := min(next.FreeJewelry, amount)
 	paid := amount - free
 	if next.Jewelry < paid {
-		return Currency{}, errors.New("player: insufficient jewelry")
+		return Currency{}, fmt.Errorf("player: insufficient jewelry (currency_type=2 have=%d required=%d free_used=%d requested_total=%d)", next.Jewelry, paid, free, amount)
 	}
 	next.FreeJewelry -= free
 	next.Jewelry -= paid
@@ -174,7 +174,7 @@ func (s *Wallet) SpendTotalJewelryOnce(ctx command.Context, identity string, amo
 
 func (s *Wallet) spendJewelryOnce(ctx command.Context, identity string, amount uint64, paid bool) (Currency, error) {
 	if identity == "" || amount == 0 {
-		return Currency{}, errors.New("player: invalid wallet spend")
+		return Currency{}, fmt.Errorf("player: invalid wallet spend (identity_present=%t amount=%d paid=%t)", identity != "", amount, paid)
 	}
 
 	if s.state.Spent[identity] {
@@ -183,12 +183,12 @@ func (s *Wallet) spendJewelryOnce(ctx command.Context, identity string, amount u
 	next := cloneWallet(s.state)
 	if paid {
 		if next.Jewelry < amount {
-			return Currency{}, errors.New("player: insufficient paid jewelry")
+			return Currency{}, fmt.Errorf("player: insufficient paid jewelry (currency_type=2 have=%d required=%d)", next.Jewelry, amount)
 		}
 		next.Jewelry -= amount
 	} else {
 		if next.FreeJewelry < amount {
-			return Currency{}, errors.New("player: insufficient free jewelry")
+			return Currency{}, fmt.Errorf("player: insufficient free jewelry (currency_type=3 have=%d required=%d)", next.FreeJewelry, amount)
 		}
 		next.FreeJewelry -= amount
 	}
@@ -216,14 +216,14 @@ func (s *Wallet) CanSpendCatalyst(amount uint64) bool {
 
 func (s *Wallet) SpendCatalystOnce(ctx command.Context, identity string, amount uint64) (Currency, error) {
 	if identity == "" || amount == 0 {
-		return Currency{}, errors.New("player: invalid catalyst spend")
+		return Currency{}, fmt.Errorf("player: invalid catalyst spend (identity_present=%t amount=%d)", identity != "", amount)
 	}
 
 	if s.state.Spent[identity] {
 		return s.state.Currency, nil
 	}
 	if s.state.Catalyst < amount {
-		return Currency{}, errors.New("player: insufficient catalyst")
+		return Currency{}, fmt.Errorf("player: insufficient catalyst (currency_type=12 have=%d required=%d)", s.state.Catalyst, amount)
 	}
 	next := cloneWallet(s.state)
 	next.Catalyst -= amount
@@ -243,18 +243,18 @@ func (s *Wallet) EquipmentMileageBalances(ctx command.Context) (mileage, exchang
 // into the official residual gauge and type-68 mileage currency.
 func (s *Wallet) RecordEquipmentSmelting(ctx command.Context, materialCount, threshold, rewardCount uint64) (Currency, uint64, error) {
 	if materialCount == 0 || threshold == 0 || rewardCount == 0 {
-		return Currency{}, 0, errors.New("player: invalid equipment smelting mileage")
+		return Currency{}, 0, fmt.Errorf("player: invalid equipment smelting mileage (material_count=%d threshold=%d reward_count=%d)", materialCount, threshold, rewardCount)
 	}
 
 	if s.state.EquipMileageExchangeGage >= threshold || math.MaxUint64-s.state.EquipMileageExchangeGage < materialCount {
-		return Currency{}, 0, errors.New("player: invalid equipment smelting gauge")
+		return Currency{}, 0, fmt.Errorf("player: invalid equipment smelting gauge (gauge=%d threshold=%d material_count=%d)", s.state.EquipMileageExchangeGage, threshold, materialCount)
 	}
 	next := cloneWallet(s.state)
 	total := next.EquipMileageExchangeGage + materialCount
 	exchanges := total / threshold
 	earned := exchanges * rewardCount
 	if exchanges != 0 && earned/exchanges != rewardCount || math.MaxUint64-next.EquipMileage < earned {
-		return Currency{}, 0, errors.New("player: equipment mileage overflow")
+		return Currency{}, 0, fmt.Errorf("player: equipment mileage overflow (have=%d exchanges=%d reward_count=%d)", next.EquipMileage, exchanges, rewardCount)
 	}
 	next.EquipMileageExchangeGage = total % threshold
 	next.EquipMileage += earned
@@ -277,7 +277,7 @@ func (s *Wallet) GrantMileageOnce(ctx command.Context, identity string, amount u
 	}
 	next := cloneWallet(s.state)
 	if math.MaxUint64-next.Mileage < amount {
-		return Currency{}, errors.New("player: mileage overflow")
+		return Currency{}, fmt.Errorf("player: mileage overflow (currency_type=20 have=%d amount=%d)", next.Mileage, amount)
 	}
 	next.Mileage += amount
 	next.Granted[identity] = true
@@ -297,7 +297,7 @@ func (s *Wallet) GrantHopePowderOnce(ctx command.Context, identity string, amoun
 	}
 	next := cloneWallet(s.state)
 	if math.MaxUint64-next.HopePowder < amount {
-		return Currency{}, errors.New("player: hope powder overflow")
+		return Currency{}, fmt.Errorf("player: hope powder overflow (currency_type=22 have=%d amount=%d)", next.HopePowder, amount)
 	}
 	next.HopePowder += amount
 	next.Granted[identity] = true
@@ -323,27 +323,27 @@ func (s *Wallet) GrantQuestOnce(ctx command.Context, identity string, rewards []
 		switch reward.Type {
 		case 2:
 			if math.MaxUint64-next.Jewelry < reward.Count {
-				return Currency{}, errors.New("player: paid jewelry overflow")
+				return Currency{}, fmt.Errorf("player: paid jewelry overflow (currency_type=%d have=%d amount=%d)", reward.Type, next.Jewelry, reward.Count)
 			}
 			next.Jewelry += reward.Count
 		case 3:
 			if math.MaxUint64-next.FreeJewelry < reward.Count {
-				return Currency{}, errors.New("player: free jewelry overflow")
+				return Currency{}, fmt.Errorf("player: free jewelry overflow (currency_type=%d have=%d amount=%d)", reward.Type, next.FreeJewelry, reward.Count)
 			}
 			next.FreeJewelry += reward.Count
 		case 4:
 			if math.MaxUint64-next.Gold < reward.Count {
-				return Currency{}, errors.New("player: gold overflow")
+				return Currency{}, fmt.Errorf("player: gold overflow (currency_type=%d have=%d amount=%d)", reward.Type, next.Gold, reward.Count)
 			}
 			next.Gold += reward.Count
 		case 12:
 			if math.MaxUint64-next.Catalyst < reward.Count {
-				return Currency{}, errors.New("player: catalyst overflow")
+				return Currency{}, fmt.Errorf("player: catalyst overflow (currency_type=%d have=%d amount=%d)", reward.Type, next.Catalyst, reward.Count)
 			}
 			next.Catalyst += reward.Count
 		case 20:
 			if math.MaxUint64-next.Mileage < reward.Count {
-				return Currency{}, errors.New("player: mileage overflow")
+				return Currency{}, fmt.Errorf("player: mileage overflow (currency_type=%d have=%d amount=%d)", reward.Type, next.Mileage, reward.Count)
 			}
 			next.Mileage += reward.Count
 		}

@@ -191,7 +191,7 @@ func TestNewPlayerCanPersistGameDataDefaultPortraitWithoutOwningCostume(t *testi
 	if profileVarint(t, login, 14) != 0 {
 		t.Fatal("fresh player must start without a selected portrait")
 	}
-	// UserDBInfo.SetPortraitCostumeId sends GameDefaultTable field29 when the login portrait is zero.
+	// UserDBInfo.SetPortraitCostumeId sends GameDefaultTable defaultCostumeId when the login portrait is zero.
 	defaultPortrait := g.factory.design.profileDesign.DefaultPortraitCostumeID
 	if defaultPortrait == 0 {
 		t.Fatal("GameData default portrait is missing")

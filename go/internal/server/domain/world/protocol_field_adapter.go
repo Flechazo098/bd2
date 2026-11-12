@@ -70,10 +70,10 @@ func (s *Service) handleOverwhelm(ctx command.Context, request []byte) (int, []b
 		if m.Mode == 5 {
 			definition, found, x := s.findFieldMonster(pack, int(m.ID))
 			if x != nil || !found || definition.UseBattleSkip != 1 || definition.Type >= 2 {
-				return 275, nil, true, fmt.Errorf("world: hunting monster cannot be overwhelmed")
+				return 275, nil, true, fmt.Errorf("world: hunting monster cannot be overwhelmed: pack=%d monster=%d deck=%d found=%t skip=%d type=%d: %v", pack, m.ID, m.Deck, found, definition.UseBattleSkip, definition.Type, x)
 			}
 			if s.overwhelmHunting == nil {
-				return 275, nil, true, fmt.Errorf("world: hunting overwhelm runtime missing")
+				return 275, nil, true, fmt.Errorf("world: hunting overwhelm runtime missing: pack=%d monster=%d deck=%d", pack, m.ID, m.Deck)
 			}
 			if e = s.overwhelmHunting.ValidateBattle(ctx, pack, 5, m.ID, m.Deck); e != nil {
 				return 275, nil, true, e
@@ -81,7 +81,7 @@ func (s *Service) handleOverwhelm(ctx command.Context, request []byte) (int, []b
 		} else if gamedata.IsSkyWayMode(m.Mode) {
 			definition, found, e := s.findFieldMonster(pack, int(m.ID))
 			if e != nil || !found || definition.UseBattleSkip != 1 {
-				return 275, nil, true, fmt.Errorf("world: SkyWay monster cannot be overwhelmed")
+				return 275, nil, true, fmt.Errorf("world: SkyWay monster cannot be overwhelmed: pack=%d monster=%d deck=%d mode=%d found=%t skip=%d: %v", pack, m.ID, m.Deck, m.Mode, found, definition.UseBattleSkip, e)
 			}
 			m.Instance, e = s.SkyWayBeginBattle(ctx, pack, m.Mode, m.ID, m.Deck)
 			if e != nil {
@@ -98,7 +98,7 @@ func (s *Service) handleOverwhelm(ctx command.Context, request []byte) (int, []b
 			}
 			m.Definition = definition
 			if definition.Type == 2 || definition.Type == 4 {
-				return 275, nil, true, fmt.Errorf("world: private field monster cannot be overwhelmed")
+				return 275, nil, true, fmt.Errorf("world: private field monster cannot be overwhelmed: pack=%d monster=%d type=%d", pack, m.ID, definition.Type)
 			}
 			if e = s.authorizeMonsterMap(ctx, pack, int(m.ID)); e != nil {
 				return 275, nil, true, e
@@ -113,7 +113,7 @@ func (s *Service) handleOverwhelm(ctx command.Context, request []byte) (int, []b
 				validDeck = true
 			}
 			if !validDeck {
-				return 275, nil, true, fmt.Errorf("world: overwhelm deck mismatch")
+				return 275, nil, true, fmt.Errorf("world: overwhelm deck mismatch: pack=%d monster=%d requested_deck=%d primary_deck=%d allowed_decks=%v", pack, m.ID, m.Deck, definition.BattleDeck, definition.BattleDecks)
 			}
 			if m.Mode == 2 {
 				if int(m.Group) != definition.GroupID || definition.GroupID == 0 || !s.monsterEligible(pack, definition) {
@@ -124,7 +124,7 @@ func (s *Service) handleOverwhelm(ctx command.Context, request []byte) (int, []b
 					return 275, nil, true, e
 				}
 				if state.Defeated || state.Respawn > s.monsterTime().UnixMilli() {
-					return 275, nil, true, fmt.Errorf("world: overwhelm monster not spawned")
+					return 275, nil, true, fmt.Errorf("world: overwhelm monster not spawned: pack=%d monster=%d generation=%d defeated=%t respawn=%d now=%d", pack, m.ID, state.Generation, state.Defeated, state.Respawn, s.monsterTime().UnixMilli())
 				}
 				m.Instance = fmt.Sprintf("fieldmonster:%s:%d", monsterKey(pack, definition.ID), state.Generation)
 			} else {
@@ -169,7 +169,7 @@ func (s *Service) handleOverwhelm(ctx command.Context, request []byte) (int, []b
 		updated = append(updated, quest)
 	}
 	if s.overwhelmAuthorize == nil {
-		return 275, nil, true, fmt.Errorf("world: overwhelm requires successful talent use")
+		return 275, nil, true, fmt.Errorf("world: overwhelm requires successful talent use: pack=%d target_count=%d", pack, len(targets))
 	}
 	if e = s.overwhelmAuthorize(ctx, identity, uint64(len(targets))); e != nil {
 		return 275, nil, true, e
@@ -269,7 +269,7 @@ func monsterWire(m gamedata.FieldMonsterDesign, state fieldMonsterState, eligibl
 
 func (s *Service) monsterRows(ctx command.Context, pack int, filter map[int]bool) ([][]byte, error) {
 	if s.monsterLoader == nil {
-		return nil, fmt.Errorf("%w: missing field monster design", ErrInvalidRequest)
+		return nil, fmt.Errorf("%w: missing field monster design: pack=%d", ErrInvalidRequest, pack)
 	}
 	design, e := s.monsterLoader(pack)
 	if e != nil {
@@ -389,7 +389,7 @@ func (s *Service) CompleteFieldMonsterBattle(ctx command.Context, pack int, id u
 	}
 	if !v.Claims[instance] {
 		if instance != fmt.Sprintf("fieldmonster:%s:%d", key, state.Generation) {
-			return nil, fmt.Errorf("world: stale monster battle")
+			return nil, fmt.Errorf("world: stale monster battle: pack=%d monster=%d requested_instance=%q expected_instance=%q generation=%d defeated=%t", pack, id, instance, fmt.Sprintf("fieldmonster:%s:%d", key, state.Generation), state.Generation, state.Defeated)
 		}
 		state.Defeated = true
 		state.Respawn = s.nextMonsterSpawn(m)
@@ -422,7 +422,7 @@ func (s *Service) handleFieldMonsterRegen(ctx command.Context, request []byte) (
 	seq, _, _ := wire.Varint(request, 1)
 	identity := fmt.Sprintf("regen:%s:%d", ctx.SessionID, seq)
 	if ctx.SessionID == "" {
-		return 0, nil, true, fmt.Errorf("world: missing monster session")
+		return 0, nil, true, fmt.Errorf("world: missing monster session: pack=%d monster=%d seq=%d", pack, id, seq)
 	}
 	if reply, ok := v.Requests[identity]; ok {
 		if !bytes.Equal(request, reply.Request) {
@@ -1270,14 +1270,14 @@ func (s *Service) handleFieldObjectPosition(ctx command.Context, request []byte)
 	obj, exists := design.Actions[int(id)]
 	cleared := obj.QuestID > 0 && s.state.QuestCleared(obj.QuestID, pack, s.questDifficultyFor(pack, obj.QuestID))
 	currentMap, mapErr := s.currentFieldMap(ctx, pack)
-	reject := func(reason string, currentMap int) (int, []byte, bool, error) {
-		return 95, nil, true, fmt.Errorf("%w: %s (pack=%d group=%d object=%d map=%d current_map=%d quest=%d quest_cleared=%t enable_type=%d)", ErrInvalidRequest, reason, pack, group, id, mapID, currentMap, obj.QuestID, cleared, obj.QuestEnableType)
+	reject := func(reason string, currentMap int, cause error) (int, []byte, bool, error) {
+		return 95, nil, true, fmt.Errorf("%w: %s (pack=%d group=%d object=%d map=%d current_map=%d object_found=%t object_group=%d object_type=%d quest=%d quest_cleared=%t enable_type=%d): %v", ErrInvalidRequest, reason, pack, group, id, mapID, currentMap, exists, obj.GroupID, obj.Type, obj.QuestID, cleared, obj.QuestEnableType, cause)
 	}
 	if !exists || obj.GroupID != int(group) || obj.Type != 1 || !s.packUnlocked(ctx, pack) || !s.fieldObjectCurrentPack(pack) {
-		return reject("unavailable field action object", currentMap)
+		return reject("unavailable field action object", currentMap, mapErr)
 	}
 	if mapErr != nil || currentMap != int(mapID) {
-		return reject("field action outside current map", currentMap)
+		return reject("field action outside current map", currentMap, mapErr)
 	}
 	if err = wire.Walk(position, func(f wire.Field) error {
 		if f.Number >= 2 && f.Number <= 4 {
@@ -1291,14 +1291,14 @@ func (s *Service) handleFieldObjectPosition(ctx command.Context, request []byte)
 		}
 		return nil
 	}); err != nil {
-		return reject("invalid field action coordinates", currentMap)
+		return reject("invalid field action coordinates", currentMap, err)
 	}
 	if !fieldActionQuestEnabled(obj, cleared) {
 		if obj.QuestEnableType == 2 && cleared {
 			// QuestClear's callback finishes the carried object's drop asynchronously.
 			return 95, []byte{}, true, nil
 		}
-		return reject("field action unavailable for quest", currentMap)
+		return reject("field action unavailable for quest", currentMap, nil)
 	}
 	if err = s.state.SaveFieldActionPosition(ctx, pack, int(id), progress.FieldActionPosition{Position: position, QuestCleared: cleared}); err != nil {
 		return 95, nil, true, err
@@ -1328,7 +1328,7 @@ func (s *Service) fieldActionInfo(ctx command.Context, pack int) ([]byte, error)
 	for _, id := range ids {
 		obj, found := design.Actions[id]
 		if !found {
-			return nil, fmt.Errorf("world: saved field action absent from design")
+			return nil, fmt.Errorf("world: saved field action absent from design: pack=%d object=%d design_action_count=%d", pack, id, len(design.Actions))
 		}
 		stored := positions[id]
 		cleared := obj.QuestID > 0 && s.state.QuestCleared(obj.QuestID, pack, s.questDifficultyFor(pack, obj.QuestID))

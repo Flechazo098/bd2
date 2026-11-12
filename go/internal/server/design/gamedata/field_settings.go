@@ -18,7 +18,7 @@ func LoadFieldSettingsDesign(root, version string) (*FieldSettingsDesign, error)
 	if e = db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&raw); e != nil {
 		return nil, e
 	}
-	n, e := optionalScalar(raw, 109)
+	n, e := optionalScalar(raw, GameDefaultTalentSkillPinMaxCount)
 	if e != nil || n == 0 || n > 2147483647 {
 		return nil, fmt.Errorf("gamedata: invalid talent slot capacity")
 	}

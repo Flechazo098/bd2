@@ -2,6 +2,7 @@ package world
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	"bd2server/internal/server/design/gamedata"
@@ -64,7 +65,8 @@ func (s *Service) LastPlayedPackID(ctx command.Context) (uint64, error) {
 	if start := s.startingPack(); start > 0 && uint64(start) != id && s.packResumable(ctx, start) {
 		return uint64(start), nil
 	}
-	return 0, errors.New("world: saved login pack is unavailable")
+	saved, found := s.state.Position()
+	return 0, fmt.Errorf("world: saved login pack is unavailable: candidate_pack=%d active_pack=%d starting_pack=%d saved_position_present=%t saved_pack=%d saved_difficulty=%d saved_map=%d", id, s.state.ActivePackID(), s.startingPack(), found, saved.PackID, saved.Difficulty, saved.Position.MapID)
 }
 
 // packResumable reports whether login can restore this pack. A field pack

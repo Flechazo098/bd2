@@ -17,10 +17,11 @@ import (
 
 var codes = map[string]int{
 	"/ColosseumPromotionRewardInfo": 0,
-	"/PvpBattleReplayInfo": 0, "/PvpBattleReset": 0,
+	"/PvpBattleReplayInfo":          0, "/PvpBattleReset": 0,
 	"/PvpBattleUserInfo": 86, "/PvpBattleDeckInfo": 87, "/PvpBattleDeckSave": 88, "/PvpBattleMatching": 89, "/PvpBattleStart": 90, "/PvpBattleEnd": 91, "/PvpBattleReward": 92, "/PvpBattleRanking": 93, "/PvpBattleRankUserDetail": 94, "/PvpBattleHistory": 97, "/PvpBattleHistoryDeckInfo": 98, "/PvpSeasonReward": 136, "/PvpBattleOnceRewardInfo": 277, "/PvpContentsItemRenew": 401,
 	"/ColosseumUserInfo": 473, "/ColosseumSeasonReward": 474, "/ColosseumDeckInfo": 475, "/ColosseumDeckSave": 476, "/ColosseumContentsItemRenew": 478, "/ColosseumRanking": 479, "/ColosseumRankDetail": 480, "/ColosseumBattleHistory": 481, "/ColosseumBattleReplayInfo": 482, "/ColosseumBattleMatching": 483, "/ColosseumBattleStart": 484, "/ColosseumBattleEnd": 485, "/ColosseumBlessInfo": 486, "/ColosseumBlessSave": 487, "/ColosseumBattleCountReset": 488, "/ColosseumApBuy": 489,
 	"/ColosseumPresetInfo": 493, "/ColosseumPresetSave": 494, "/ColosseumPresetDelete": 495, "/ColosseumPresetSlotAdd": 496, "/ColosseumPresetInfoChange": 497,
+	"/PvpPresetInfo": 655, "/PvpPresetSave": 656, "/PvpPresetDelete": 657, "/PvpPresetInfoChange": 658, "/PvpPresetSlotAdd": 659,
 }
 
 type receipt struct{ Request, Response []byte }
@@ -82,7 +83,7 @@ func mutates(path string) bool {
 }
 
 func (s *Service) handle(ctx command.Context, mode Mode, path string, request []byte) ([]byte, error) {
-	if strings.HasPrefix(path, "/ColosseumPreset") {
+	if strings.HasPrefix(path, "/ColosseumPreset") || strings.HasPrefix(path, "/PvpPreset") {
 		return s.preset(ctx, path, request)
 	}
 	m := s.state.Modes[mode]
@@ -329,11 +330,13 @@ func colosseumEnemy(enemy PublishedSnapshot, seed uint64) []byte {
 	out = wire.AppendVarint(out, 15, seed)
 	return appendDouble(out, 16, enemy.TopPercent)
 }
-func colosseumMatching(c *challenge) []byte {
+func colosseumMatching(c *challenge, direct bool) []byte {
 	out := wire.AppendVarint(nil, 1, c.Attacker.VP)
 	out = wire.AppendVarint(out, 2, c.Attacker.Rank)
-	for _, enemy := range c.Candidates {
-		out = wire.AppendBytes(out, 3, colosseumEnemy(enemy, c.Seed))
+	if !direct {
+		for _, enemy := range c.Candidates {
+			out = wire.AppendBytes(out, 3, colosseumEnemy(enemy, c.Seed))
+		}
 	}
 	return wire.AppendVarint(out, 4, c.FirstAttack)
 }

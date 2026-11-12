@@ -141,7 +141,7 @@ func removeItemCount(items *[]Item, want Item, unlocked bool) (Item, error) {
 			continue
 		}
 		if current.ID != want.ID || current.Type != want.Type || current.Count < want.Count || (unlocked && current.KeepFlag != 0) {
-			return Item{}, errors.New("inventory: item identity, count or lock mismatch")
+			return Item{}, fmt.Errorf("inventory: item identity, count or lock mismatch (index=%d expected_type=%d expected_id=%d expected_count=%d actual_type=%d actual_id=%d actual_count=%d lock=%d unlocked=%t)", want.InvenIndex, want.Type, want.ID, want.Count, current.Type, current.ID, current.Count, current.KeepFlag, unlocked)
 		}
 		moved := current
 		moved.Count = want.Count
@@ -233,12 +233,16 @@ func (s *Inventory) itemStorageMove(ctx command.Context, path string, want Item)
 	if err != nil {
 		return 0, nil, true, err
 	}
+	beforeUsed := inventorySlotsUsed(*target)
 	used := inventorySlotsUsed(destination.Items)
+	addedSlots := used - beforeUsed
 	if code == 77 {
-		used += inventorySlotsUsed(s.starter)
+		starterSlots := inventorySlotsUsed(s.starter)
+		used += starterSlots
+		beforeUsed += starterSlots
 	}
 	if used > capacity && inventorySlotsUsed(destination.Items) > inventorySlotsUsed(*target) {
-		return 0, nil, true, errors.New("inventory: destination capacity exceeded")
+		return 0, nil, true, fmt.Errorf("inventory: destination capacity exceeded (path=%s used=%d capacity=%d before=%d added_slots=%d item_index=%d item_type=%d item_id=%d item_count=%d)", path, used, capacity, beforeUsed, addedSlots, want.InvenIndex, want.Type, want.ID, want.Count)
 	}
 	*target = destination.Items
 	if err := s.commitOwned(ctx, next); err != nil {

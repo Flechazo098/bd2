@@ -40,7 +40,7 @@ func QuestValues(request []byte) ([]int, error) {
 		}
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("%w: quest values", ErrInvalidQuest)
+		return nil, fmt.Errorf("%w: quest values: %v", ErrInvalidQuest, err)
 	}
 	return values, nil
 }
@@ -51,11 +51,11 @@ func QuestValues(request []byte) ([]int, error) {
 func (s *Store) UpdateQuest(ctx command.Context, request []byte) (int, error) {
 	questID, found, err := wire.Varint(request, 2)
 	if err != nil || !found || questID == 0 || questID > uint64(^uint32(0)>>1) {
-		return 0, fmt.Errorf("%w: quest id", ErrInvalidQuest)
+		return 0, fmt.Errorf("%w: quest id=%d present=%t: %v", ErrInvalidQuest, questID, found, err)
 	}
 	packID, found, err := wire.Varint(request, 3)
 	if err != nil || !found || packID == 0 || packID > uint64(^uint32(0)>>1) {
-		return 0, fmt.Errorf("%w: pack id", ErrInvalidQuest)
+		return 0, fmt.Errorf("%w: pack id=%d present=%t quest=%d: %v", ErrInvalidQuest, packID, found, questID, err)
 	}
 	values, err := QuestValues(request)
 	if err != nil {
@@ -83,15 +83,15 @@ func (s *Store) UpdateQuest(ctx command.Context, request []byte) (int, error) {
 func (s *Store) SaveUserPosition(ctx command.Context, request []byte) error {
 	packID, found, err := wire.Varint(request, 2)
 	if err != nil || !found || packID == 0 || packID > uint64(^uint32(0)>>1) {
-		return fmt.Errorf("%w: pack id", ErrInvalidPosition)
+		return fmt.Errorf("%w: pack id=%d present=%t: %v", ErrInvalidPosition, packID, found, err)
 	}
 	raw, found, err := wire.Bytes(request, 3)
 	if err != nil || !found || len(raw) == 0 || len(raw) > 64<<10 {
-		return fmt.Errorf("%w: position JSON", ErrInvalidPosition)
+		return fmt.Errorf("%w: position JSON: pack=%d present=%t bytes=%d maximum_bytes=%d: %v", ErrInvalidPosition, packID, found, len(raw), 64<<10, err)
 	}
 	var position Position
 	if err := json.Unmarshal(raw, &position); err != nil || position.MapID <= 0 {
-		return fmt.Errorf("%w: decode JSON", ErrInvalidPosition)
+		return fmt.Errorf("%w: decode JSON: pack=%d map=%d bytes=%d: %v", ErrInvalidPosition, packID, position.MapID, len(raw), err)
 	}
 
 	return s.commit(ctx, SavedPosition{Difficulty: s.selections[strconv.Itoa(int(packID))].Difficulty, PackID: int(packID), Position: position, RawJSON: string(raw)}, s.tutorials, s.quests, s.cleared)

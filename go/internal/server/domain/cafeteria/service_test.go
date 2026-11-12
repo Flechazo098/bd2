@@ -6,6 +6,7 @@ import (
 	"bd2server/internal/common/versionconfig"
 	"bd2server/internal/server/design/gamedata"
 	"bd2server/internal/server/domain/command"
+	"bd2server/internal/server/domain/inventory"
 	"bd2server/internal/server/protocol/wire"
 	"bd2server/internal/server/storage/stateio"
 	"bytes"
@@ -231,14 +232,30 @@ func TestCafeteriaLoginOnlyRestoresTheTicketOfAFinishedIntroduction(t *testing.T
 	money := &ledger{balances: map[[2]uint64]uint64{}}
 	intro := [2]uint64{d.Default.V(31), d.Default.V(30)}
 	const ticket = 3007 // ContentOpenTable group19/detail1 (dating) ticket in current GameData
-	held := false
+	items, err := inventory.OpenInventory(ctx, stateio.RootStore{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tickets, err := inventory.NewContentTickets(items, map[uint64]uint64{ticket: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func() uint64 {
+		var result uint64
+		for _, item := range items.All(ctx) {
+			if item.Type == 19 && item.ID == ticket {
+				result += item.Count
+			}
+		}
+		return result
+	}
 	open := func() *Service {
 		t.Helper()
 		s, e := Open(ctx, stateio.RootStore{}, d, money)
 		if e != nil {
 			t.Fatal(e)
 		}
-		s.AttachDatingTicket(ticket, func(command.Context, uint64) bool { return held })
+		s.AttachDatingTicket(ticket, tickets)
 		s.AttachOwnedCostumes(func() []uint64 { return []uint64{d.Costumes.Groups[0][0]} })
 		s.AttachDatingHasEpisode(func(uint64) bool { return true })
 		return s
@@ -246,8 +263,8 @@ func TestCafeteriaLoginOnlyRestoresTheTicketOfAFinishedIntroduction(t *testing.T
 	if e := open().ReconcileIntroduction(ctx); e != nil {
 		t.Fatal(e)
 	}
-	if money.balances[intro] != 0 || money.balances[[2]uint64{19, ticket}] != 0 {
-		t.Fatalf("login paid an unfinished introduction: introduction %d ticket %d", money.balances[intro], money.balances[[2]uint64{19, ticket}])
+	if money.balances[intro] != 0 || count() != 0 {
+		t.Fatalf("login paid an unfinished introduction: introduction %d ticket %d", money.balances[intro], count())
 	}
 	if _, _, _, e := open().Handle(ctx, "/CafeteriaIntroductionStoryReward", wire.AppendVarint(nil, 1, 1)); e != nil {
 		t.Fatal(e)
@@ -259,7 +276,7 @@ func TestCafeteriaLoginOnlyRestoresTheTicketOfAFinishedIntroduction(t *testing.T
 	if e := open().ReconcileIntroduction(ctx); e != nil {
 		t.Fatal(e)
 	}
-	if money.balances[intro] != d.Default.V(29) || money.balances[[2]uint64{19, ticket}] != 1 {
-		t.Fatalf("finished introduction login: introduction %d ticket %d, want %d and 1", money.balances[intro], money.balances[[2]uint64{19, ticket}], d.Default.V(29))
+	if money.balances[intro] != d.Default.V(29) || count() != 1 {
+		t.Fatalf("finished introduction login: introduction %d ticket %d, want %d and 1", money.balances[intro], count(), d.Default.V(29))
 	}
 }

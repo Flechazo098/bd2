@@ -515,5 +515,18 @@
   "config.game.section.spine_recording.title": "Interaction recording",
   "config.game.section.spine_recording.help": "Save players’ interactive illustration actions for playback in the game. Restart the server after changing this setting.",
   "config.game.field.spine_recording.download_base_url.label": "Recording download base URL",
-  "config.game.field.spine_recording.download_base_url.help": "Leave empty to use this server. A custom address must reverse proxy to /client/spine-recordings/ on this server; recording paths and access credentials are appended automatically. Public addresses must use HTTPS."
+  "config.game.field.spine_recording.download_base_url.help": "Leave empty to use this server. A custom address must reverse proxy to /client/spine-recordings/ on this server; recording paths and access credentials are appended automatically. Public addresses must use HTTPS.",
+  "console.players.local": "Local player",
+  "config.authentication.field.providers.key.discord.label": "Discord",
+  "config.authentication.field.providers.key.google.label": "Google",
+  "config.updates.field.countdown_minutes.help": "0 starts maintenance immediately; otherwise allow at least 5 minutes, because idle clients check the server only once every 3 minutes.",
+  "config.dev-tools.title": "Development overrides",
+  "config.dev-tools.section.format.title": "Format",
+  "config.dev-tools.field.version.label": "Format version",
+  "config.dev-tools.field.accounts.label": "Accounts",
+  "config.dev-tools.field.accounts.*.items.label": "Items",
+  "config.dev-tools.field.accounts.*.items.unlimited_stacks.label": "Unlimited item stacks",
+  "config.problem.message.update_interval": "The check interval must be at least 10m, for example 6h.",
+  "config.problem.message.update_countdown": "The countdown must be 0 (immediate maintenance) or at least 5 minutes.",
+  "config.problem.message.update_method": "The install method must be native, docker or none."
 }

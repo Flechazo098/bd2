@@ -1,0 +1,10 @@
+{
+  "daily.mission.title": "미수령 일일 미션 보상 지급",
+  "daily.mission.body": "%s 일일 기간이 종료되었습니다. 미션 %d/%d 완료 후 수령하지 않은 보상을 자동으로 지급했습니다.",
+  "daily.section.title": "미수령 일일 단계 보상 지급",
+  "daily.section.body": "%s 일일 기간이 종료되었습니다. 달성한 단계 %d의 미수령 보상을 자동으로 지급했습니다.",
+  "weekly.mission.title": "미수령 주간 미션 보상 지급",
+  "weekly.mission.body": "%s 주간 기간이 종료되었습니다. 미션 %d/%d 완료 후 수령하지 않은 보상을 자동으로 지급했습니다.",
+  "weekly.section.title": "미수령 주간 단계 보상 지급",
+  "weekly.section.body": "%s 주간 기간이 종료되었습니다. 달성한 단계 %d의 미수령 보상을 자동으로 지급했습니다."
+}

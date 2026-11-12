@@ -62,11 +62,11 @@ func (s *Service) readMonsterState(ctx command.Context) (fieldMonsterSnapshot, e
 		return v, e
 	}
 	if e = json.Unmarshal(b, &v); e != nil || v.Monsters == nil || v.Claims == nil || v.Requests == nil {
-		return v, fmt.Errorf("world: invalid field monster state")
+		return v, fmt.Errorf("world: invalid field monster state: monsters_present=%t claims_present=%t requests_present=%t decode_error=%v", v.Monsters != nil, v.Claims != nil, v.Requests != nil, e)
 	}
-	for _, m := range v.Monsters {
+	for key, m := range v.Monsters {
 		if m.Generation == 0 || m.Start <= 0 || m.Respawn < 0 || m.LifeEnd < 0 {
-			return v, fmt.Errorf("world: invalid monster timestamps")
+			return v, fmt.Errorf("world: invalid monster timestamps: monster_key=%q generation=%d start=%d respawn=%d life_end=%d", key, m.Generation, m.Start, m.Respawn, m.LifeEnd)
 		}
 	}
 	return v, nil
@@ -146,7 +146,7 @@ func (s *Service) authorizeMonsterMap(ctx command.Context, pack, id int) error {
 		return err
 	}
 	if !available {
-		return fmt.Errorf("world: reward monster not summoned")
+		return fmt.Errorf("world: reward monster not summoned: pack=%d monster=%d", pack, id)
 	}
 	if s.monsterMaps == nil {
 		return nil
@@ -162,7 +162,7 @@ func (s *Service) authorizeMonsterMap(ctx command.Context, pack, id int) error {
 	if slices.Contains(maps[id], current) {
 		return nil
 	}
-	return fmt.Errorf("world: monster outside current map")
+	return fmt.Errorf("world: monster outside current map: pack=%d monster=%d current_map=%d allowed_maps=%v", pack, id, current, maps[id])
 }
 func (s *Service) findFieldMonster(pack, id int) (gamedata.FieldMonsterDesign, bool, error) {
 	if s.monsterLoader == nil {
@@ -190,7 +190,7 @@ func (s *Service) BeginFieldMonsterBattle(ctx command.Context, pack int, id, dec
 			return "", true, err
 		}
 		if !available {
-			return "", true, fmt.Errorf("world: reward monster not summoned")
+			return "", true, fmt.Errorf("world: reward monster not summoned: pack=%d monster=%d requested_deck=%d", pack, id, deck)
 		}
 	}
 	if found && m.GroupID == 0 {
@@ -209,7 +209,7 @@ func (s *Service) BeginFieldMonsterBattle(ctx command.Context, pack int, id, dec
 		}
 	}
 	if m.BattleDeck != 0 && !deckOK {
-		return "", true, fmt.Errorf("world: field monster deck mismatch")
+		return "", true, fmt.Errorf("world: field monster deck mismatch: pack=%d monster=%d requested_deck=%d primary_deck=%d allowed_decks=%v", pack, id, deck, m.BattleDeck, m.BattleDecks)
 	}
 	if e = s.authorizeMonsterMap(ctx, pack, int(id)); e != nil {
 		return "", true, e
@@ -223,7 +223,7 @@ func (s *Service) BeginFieldMonsterBattle(ctx command.Context, pack int, id, dec
 		return "", true, e
 	}
 	if state.Defeated || state.Respawn > s.monsterTime().UnixMilli() {
-		return "", true, fmt.Errorf("world: monster is not spawned")
+		return "", true, fmt.Errorf("world: monster is not spawned: pack=%d monster=%d generation=%d defeated=%t respawn=%d now=%d", pack, id, state.Generation, state.Defeated, state.Respawn, s.monsterTime().UnixMilli())
 	}
 	if e = s.saveMonsterState(ctx, v); e != nil {
 		return "", true, e

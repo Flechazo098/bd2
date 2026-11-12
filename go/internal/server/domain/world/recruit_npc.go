@@ -20,7 +20,7 @@ func (s *Service) ResolveRecruitNPC(ctx command.Context, npcID uint64, source *g
 
 func (s *Service) resolveRecruitNPC(ctx command.Context, npc gamedata.RecruitNPC, design *gamedata.RecruitDesign) (uint64, error) {
 	if design == nil || s.state == nil {
-		return 0, fmt.Errorf("world: recruitment unavailable")
+		return 0, fmt.Errorf("world: recruitment unavailable: scout=%d npc_map=%d design_available=%t state_available=%t", npc.ScoutID, npc.MapID, design != nil, s.state != nil)
 	}
 	pack, err := s.CurrentPackID(ctx)
 	if err != nil {
@@ -28,11 +28,11 @@ func (s *Service) resolveRecruitNPC(ctx command.Context, npc gamedata.RecruitNPC
 	}
 	position, found := s.state.Position()
 	if !found || position.PackID != pack || position.Position.MapID <= 0 || uint64(position.Position.MapID) != npc.MapID {
-		return 0, fmt.Errorf("world: recruit NPC outside saved current map")
+		return 0, fmt.Errorf("world: recruit NPC outside saved current map: current_pack=%d scout=%d npc_map=%d saved_position_present=%t saved_pack=%d saved_difficulty=%d saved_map=%d", pack, npc.ScoutID, npc.MapID, found, position.PackID, position.Difficulty, position.Position.MapID)
 	}
 	rule, found := design.Rules[npc.ScoutID]
 	if !found || rule.Type != 0 || rule.PackID == 0 || !s.packCompleteFor(int(rule.PackID)) {
-		return 0, fmt.Errorf("world: ordinary recruitment requires completed story pack")
+		return 0, fmt.Errorf("world: ordinary recruitment requires completed story pack: current_pack=%d scout=%d rule_found=%t rule_type=%d required_pack=%d", pack, npc.ScoutID, found, rule.Type, rule.PackID)
 	}
 	// QuestPacket treats main/sub quest NPC use separately. The local server
 	// has one story difficulty and tracks active quest progress by pack; reject
@@ -47,7 +47,7 @@ func (s *Service) resolveRecruitNPC(ctx command.Context, npc gamedata.RecruitNPC
 		}
 		quests, knownPack := s.questsFor(ctx, pack)
 		if !knownPack {
-			return 0, fmt.Errorf("world: recruit NPC quest pack unavailable")
+			return 0, fmt.Errorf("world: recruit NPC quest pack unavailable: pack=%d scout=%d quest=%d quest_kind=%d", pack, npc.ScoutID, quest, kind)
 		}
 		for id := range quests {
 			activeKind, known := npc.QuestTypes[uint64(id)]
@@ -71,7 +71,7 @@ func (s *Service) resolveRecruitNPC(ctx command.Context, npc gamedata.RecruitNPC
 				match = quest <= uint64(id)
 			}
 			if match {
-				return 0, fmt.Errorf("world: recruit NPC is used by active quest")
+				return 0, fmt.Errorf("world: recruit NPC is used by active quest: pack=%d scout=%d active_quest=%d required_quest=%d quest_kind=%d enable_type=%d", pack, npc.ScoutID, id, quest, kind, npc.QuestEnableTypes[i])
 			}
 		}
 	}

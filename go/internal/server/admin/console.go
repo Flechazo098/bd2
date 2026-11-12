@@ -54,6 +54,7 @@ type Player struct {
 	AccountID string `json:"account_id"`
 	UID       string `json:"uid"`
 	Name      string `json:"name"`
+	NameKey   string `json:"name_key,omitempty"`
 	Active    bool   `json:"active"`
 }
 

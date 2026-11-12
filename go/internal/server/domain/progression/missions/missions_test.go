@@ -127,3 +127,43 @@ func TestCompletedMissionCountFiltersByGroup(t *testing.T) {
 		t.Fatalf("unknown group count = %d, want 0", got)
 	}
 }
+
+// Regular completion-count conditions use reached progress, while daily/weekly
+// section rewards count received mission rewards. Shared counting must preserve
+// these distinct contracts and the reset-group boundary.
+func TestCompletionCountsKeepReachedMissionsSeparateFromSectionReceipts(t *testing.T) {
+	first := gamedata.MissionKey{GroupType: 0, GroupID: 1, ID: 1}
+	second := gamedata.MissionKey{GroupType: 0, GroupID: 1, ID: 2}
+	weekly := gamedata.MissionKey{GroupType: 1, GroupID: 2, ID: 3}
+	section := gamedata.SectionRewardKey{GroupType: 0, ID: 1}
+	design := &gamedata.MissionDesign{
+		Missions: map[gamedata.MissionKey][]gamedata.Reward{first: nil, second: nil, weekly: nil},
+		Conditions: map[gamedata.MissionKey]gamedata.MissionCondition{
+			first:  {Type: conditions.MonsterKill, TargetValue: 1},
+			second: {Type: conditions.HuntingBattle, TargetValue: 1},
+			weekly: {Type: conditions.GachaBuy, TargetValue: 1},
+		},
+		Sections: map[gamedata.SectionRewardKey]gamedata.SectionRewardDesign{section: {SectionValue: 2}},
+	}
+	ctx, service := newTestService(t, design)
+	for _, key := range []gamedata.MissionKey{first, second, weekly} {
+		if err := service.CompleteMission(ctx, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if service.CompletedMissionCount(1) != 2 || service.sectionEligible(section) {
+		t.Fatal("reached daily missions must count before claiming, but must not unlock a receipt section")
+	}
+	if _, err := service.claimMissions(ctx, []gamedata.MissionKey{first, weekly}); err != nil {
+		t.Fatal(err)
+	}
+	if service.sectionEligible(section) {
+		t.Fatal("weekly receipt counted toward a daily reward section")
+	}
+	if _, err := service.claimMissions(ctx, []gamedata.MissionKey{second}); err != nil {
+		t.Fatal(err)
+	}
+	if !service.sectionEligible(section) || service.CompletedMissionCount(1) != 2 {
+		t.Fatal("received daily rewards did not unlock their section or changed reached counts")
+	}
+}

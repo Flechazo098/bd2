@@ -16,10 +16,13 @@ func loadTotalWarPresetDesign(root, version string) (*PresetDesign, error) {
 	if err = db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&raw); err != nil {
 		return nil, err
 	}
-	if d.BaseCount, err = optionalScalar(raw, 114); err != nil {
+	if d.BaseCount, err = optionalScalar(raw, GameDefaultTWPresetBaseCount); err != nil {
 		return nil, err
 	}
-	if d.Maximum, err = optionalScalar(raw, 115); err != nil {
+	if d.Maximum, err = optionalScalar(raw, GameDefaultTWPresetMaxCount); err != nil {
+		return nil, err
+	}
+	if err = d.priceLikeInventory(raw); err != nil {
 		return nil, err
 	}
 	if err = d.Validate(); err != nil {

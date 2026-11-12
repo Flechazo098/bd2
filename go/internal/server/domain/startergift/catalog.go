@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	LimitedCostumes = "starter:limited-costumes:not-current-pickup:v1"
-	PrestigeSkins   = "starter:prestige-skins:not-current-purchase:v1"
-	LimitedAvatars  = "starter:limited-avatars:external-sources:v1"
-	PrestigeAvatars = "starter:prestige-avatar:"
+	LimitedCostumes      = "starter:limited-costumes:not-current-pickup:v1"
+	PrestigeSkins        = "starter:prestige-skins:not-current-purchase:v1"
+	LimitedAvatars       = "starter:limited-avatars:external-sources:v1"
+	PrestigeAvatars      = "starter:prestige-avatar:"
+	CollaborationAvatars = "starter:collaboration-avatars:v1"
 )
 
 type PartSource struct {
@@ -25,10 +26,11 @@ type PartSource struct {
 }
 
 type Definition struct {
-	Identity string       `json:"identity"`
-	Title    string       `json:"title"`
-	Body     string       `json:"body"`
-	Parts    []PartSource `json:"external_avatar_parts,omitempty"`
+	Identity   string       `json:"identity"`
+	Title      string       `json:"title"`
+	Body       string       `json:"body"`
+	Parts      []PartSource `json:"external_avatar_parts,omitempty"`
+	Characters []uint64     `json:"collaboration_avatar_ids,omitempty"`
 }
 
 type Catalog struct {
@@ -52,7 +54,7 @@ type Selection struct {
 }
 
 func (c Catalog) Resolve(selection Selection) ([]Gift, error) {
-	if len(c.Gifts) != 4 || selection.Limited == nil || selection.Prestige == nil || selection.Avatars == nil || selection.Avatars.Bundles == nil {
+	if len(c.Gifts) != 5 || selection.Limited == nil || selection.Prestige == nil || selection.Avatars == nil || selection.Avatars.Bundles == nil {
 		return nil, fmt.Errorf("startergift: incomplete catalog or design")
 	}
 	seen := map[string]bool{}
@@ -79,6 +81,12 @@ func (c Catalog) Resolve(selection Selection) ([]Gift, error) {
 		case LimitedAvatars:
 			var err error
 			gift.Rewards, err = avatarRewards(definition.Parts, selection)
+			if err != nil {
+				return nil, err
+			}
+		case CollaborationAvatars:
+			var err error
+			gift.Rewards, err = collaborationRewards(definition.Characters, selection.Avatars)
 			if err != nil {
 				return nil, err
 			}
@@ -115,6 +123,9 @@ func (c Catalog) Resolve(selection Selection) ([]Gift, error) {
 		if definition.Identity != LimitedAvatars && len(definition.Parts) != 0 {
 			return nil, fmt.Errorf("startergift: avatar sources on unrelated gift")
 		}
+		if definition.Identity != CollaborationAvatars && len(definition.Characters) != 0 {
+			return nil, fmt.Errorf("startergift: collaboration characters on unrelated gift")
+		}
 		if len(gift.Rewards) != 0 {
 			if err := ValidateRewards(gift.Identity, gift.Rewards); err != nil {
 				return nil, err
@@ -123,6 +134,60 @@ func (c Catalog) Resolve(selection Selection) ([]Gift, error) {
 		}
 	}
 	return gifts, nil
+}
+
+func collaborationRewards(ids []uint64, design *gamedata.AvatarProfileDesign) ([]gamedata.Reward, error) {
+	seen := map[[2]uint64]bool{}
+	var rewards []gamedata.Reward
+	add := func(reward gamedata.Reward) error {
+		if reward.Count != 1 || !design.Bundles.Items[reward.Type][reward.ID] || reward.Type != 49 && reward.Type != 61 {
+			return fmt.Errorf("startergift: invalid collaboration avatar member %d:%d", reward.Type, reward.ID)
+		}
+		key := [2]uint64{reward.Type, reward.ID}
+		if !seen[key] {
+			seen[key] = true
+			rewards = append(rewards, reward)
+		}
+		return nil
+	}
+	characters := map[uint64]bool{}
+	for _, id := range ids {
+		character, ok := design.Characters[id]
+		if !ok || !character.Collaboration || characters[id] {
+			return nil, fmt.Errorf("startergift: invalid collaboration avatar %d", id)
+		}
+		characters[id] = true
+		reward := gamedata.Reward{Type: 61, ID: id, Count: 1}
+		found := false
+		for _, candidate := range design.Shop {
+			if candidate.Reward == reward {
+				if candidate.Purchasable || candidate.Initial || candidate.UnlockValue != 0 {
+					return nil, fmt.Errorf("startergift: collaboration avatar %d is normally obtainable", id)
+				}
+				found = true
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("startergift: collaboration avatar %d has no shop design", id)
+		}
+		if err := add(reward); err != nil {
+			return nil, err
+		}
+		for _, part := range character.Defaults {
+			if err := add(gamedata.Reward{Type: 49, ID: part, Count: 1}); err != nil {
+				return nil, err
+			}
+		}
+		for _, part := range character.Rewards {
+			if part.Type != 49 {
+				return nil, fmt.Errorf("startergift: collaboration avatar %d has an unsupported bonus", id)
+			}
+			if err := add(part); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return rewards, nil
 }
 
 func avatarRewards(sources []PartSource, selection Selection) ([]gamedata.Reward, error) {
@@ -207,7 +272,8 @@ func ValidateRewards(identity string, rewards []gamedata.Reward) error {
 		key := [2]uint64{reward.Type, reward.ID}
 		valid := identity == LimitedCostumes && reward.Type == 11 && reward.Count == 6 ||
 			identity == PrestigeSkins && reward.Type == 45 && reward.Count == 1 ||
-			IsAvatarGift(identity) && reward.Type == 49 && reward.Count == 1
+			IsAvatarGift(identity) && reward.Type == 49 && reward.Count == 1 ||
+			identity == CollaborationAvatars && reward.Type == 61 && reward.Count == 1
 		if !valid || reward.ID == 0 || seen[key] {
 			return fmt.Errorf("startergift: invalid saved gift %q reward %d:%d", identity, reward.Type, reward.ID)
 		}
@@ -217,7 +283,7 @@ func ValidateRewards(identity string, rewards []gamedata.Reward) error {
 }
 
 func IsAvatarGift(identity string) bool {
-	if identity == LimitedAvatars {
+	if identity == LimitedAvatars || identity == CollaborationAvatars {
 		return true
 	}
 	if !strings.HasPrefix(identity, PrestigeAvatars) || !strings.HasSuffix(identity, ":v1") {

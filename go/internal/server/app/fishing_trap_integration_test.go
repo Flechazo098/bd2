@@ -10,6 +10,7 @@ import (
 
 	"bd2server/internal/server/design/gamedata"
 	"bd2server/internal/server/domain/command"
+	"bd2server/internal/server/protocol/wire"
 )
 
 // LocalText38037 sells every pending fish when auto-sale is selected. The
@@ -151,4 +152,121 @@ func TestFishingChargeScheduleIsIncludedBeforeOpeningHarbor(t *testing.T) {
 	}
 	g.call("/FishingItemInfo", nil)
 	g.call("/FishingInfo", nil)
+}
+
+// FishingDefaultTable supplies the unlock level and ticket; ContentOpenTable
+// 20/1 checks that ticket independently of TrapRewardReceiptTime.
+func TestFishingBoatUpgradeDeliversTrapUnlockAtDesignLevel(t *testing.T) {
+	factory, accounts := newIntegrationFactory(t)
+	g := newSquareGameplay(t, factory, accounts[0])
+	d, err := factory.design.eventPlay.Row("FishingDefaultTable", 25, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	level, _, err := wire.Varint(d, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, _, err := wire.Varint(d, 21)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if level <= 1 || ticket == 0 {
+		t.Fatal("missing boat trap unlock design")
+	}
+	g.call("/LoginUser", nil)
+	if g.itemCount(19, ticket) != 0 {
+		t.Fatal("starter boat unlocked the trap")
+	}
+	inventorySetup(t, g, func(ctx command.Context, p *playerAssembly) {
+		if _, err := p.eventEconomy.Apply(ctx, "trap-unlock-budget", nil, []gamedata.Reward{{Type: 54, Count: 1000000}}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var last []byte
+	for g.owner.assembly.fishingService.Profile().BoatLevel < level {
+		if g.itemCount(19, ticket) != 0 {
+			t.Fatalf("boat level %d unlocked the trap before required level %d", g.owner.assembly.fishingService.Profile().BoatLevel, level)
+		}
+		last = g.call("/FishingBoatUpgrade", nil)
+		if current := g.owner.assembly.fishingService.Profile().BoatLevel; current < level && (g.itemCount(19, ticket) != 0 || appValue(last, 2) != 0) {
+			t.Fatalf("upgrade to boat level %d activated the trap before required level %d", current, level)
+		}
+	}
+	if appValue(last, 2) == 0 || g.itemCount(19, ticket) != 1 {
+		t.Fatal("unlocked boat did not activate the trap and permanent ticket")
+	}
+	var delivered uint64
+	for _, bundle := range appRows(last, 3) {
+		for _, item := range appRows(bundle, 1) {
+			if appValue(item, 3) == 19 && appValue(item, 2) == ticket {
+				delivered += appValue(item, 4)
+			}
+		}
+	}
+	if delivered != 1 {
+		t.Fatalf("native upgrade reward delivered %d trap tickets, want 1", delivered)
+	}
+	g.reopen()
+	g.call("/LoginUser", nil)
+	g.call("/FishingBoatUpgrade", nil)
+	g.call("/LoginUser", nil)
+	if g.itemCount(19, ticket) != 1 {
+		t.Fatal("upgrade or login duplicated the permanent unlock ticket")
+	}
+}
+
+func TestFishingLoginReconcilesEligibleBoatWithoutTrapTicket(t *testing.T) {
+	factory, accounts := newIntegrationFactory(t)
+	g := newSquareGameplay(t, factory, accounts[0])
+	d, err := factory.design.eventPlay.Row("FishingDefaultTable", 25, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, _, err := wire.Varint(d, 21)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ticket == 0 {
+		t.Fatal("missing trap ticket design")
+	}
+	g.call("/FishingInfo", nil)
+	inventorySetup(t, g, func(ctx command.Context, p *playerAssembly) {
+		raw, found, err := ctx.State.LoadEntry("fishing", "state", "core")
+		if err != nil || !found {
+			t.Fatal("missing fishing core", err)
+		}
+		var saved map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &saved); err != nil {
+			t.Fatal(err)
+		}
+		var maxLevel uint64
+		for _, boat := range p.design.eventPlay.Tables["FishingBoatTable"] {
+			maxLevel = max(maxLevel, appValue(boat, 8))
+		}
+		saved["Boat"], err = json.Marshal(maxLevel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err = json.Marshal(saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ctx.State.PutEntry("fishing", "state", "core", raw); err != nil {
+			t.Fatal(err)
+		}
+	})
+	g.reopen()
+	if g.itemCount(19, ticket) != 0 {
+		t.Fatal("test account already owns trap ticket")
+	}
+	g.call("/LoginUser", nil)
+	if g.itemCount(19, ticket) != 1 || appValue(g.call("/FishingTrapInfo", nil), 1) == 0 {
+		t.Fatal("login did not restore the eligible boat's native trap access")
+	}
+	g.reopen()
+	g.call("/LoginUser", nil)
+	if g.itemCount(19, ticket) != 1 {
+		t.Fatal("repeated login duplicated the restored trap ticket")
+	}
 }

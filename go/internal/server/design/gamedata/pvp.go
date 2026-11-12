@@ -66,6 +66,9 @@ type PvpDesign struct {
 	ColosseumRules      map[uint64]map[uint64][]uint64
 	Blesses             map[uint64]ColosseumBless
 	Presets             *PresetDesign
+	// MirrorPresets are the attack (index 0) and defense (index 1) preset
+	// slots, priced like normal party presets.
+	MirrorPresets [2]*PresetDesign
 }
 
 func pvpTableRows(db *sql.DB, table string, visit func([]byte) error) (err error) {
@@ -123,21 +126,36 @@ func LoadPvpDesign(root, version string) (*PvpDesign, error) {
 	if err = db.QueryRow("SELECT ProtoBuf FROM GameDefaultTable WHERE id=0").Scan(&defaults); err != nil {
 		return nil, err
 	}
-	if err = pvpScalars(defaults, map[int]*uint64{20: &presets.BaseCount, 21: &presets.Maximum}); err != nil {
+	if err = pvpScalars(defaults, map[int]*uint64{GameDefaultColosseumPresetBaseCount: &presets.BaseCount, GameDefaultColosseumPresetMaxCount: &presets.Maximum}); err != nil {
+		return nil, err
+	}
+	if err = presets.priceLikeInventory(defaults); err != nil {
 		return nil, err
 	}
 	if err = presets.Validate(); err != nil {
 		return nil, err
+	}
+	var mirror [2]*PresetDesign
+	for side, fields := range [2][2]int{{GameDefaultPVPOffPresetBaseCount, GameDefaultPVPOffPresetMaxCount}, {GameDefaultPVPDefPresetBaseCount, GameDefaultPVPDefPresetMaxCount}} {
+		if mirror[side], err = loadPresetDesign(db); err != nil {
+			return nil, err
+		}
+		if err = pvpScalars(defaults, map[int]*uint64{fields[0]: &mirror[side].BaseCount, fields[1]: &mirror[side].Maximum}); err != nil {
+			return nil, err
+		}
+		if err = mirror[side].Validate(); err != nil {
+			return nil, err
+		}
 	}
 	reset, err := LoadHuntingAPDesign(root, version)
 	if err != nil {
 		return nil, err
 	}
 	var freeTickets uint64
-	if err = pvpScalars(defaults, map[int]*uint64{77: &freeTickets}); err != nil {
+	if err = pvpScalars(defaults, map[int]*uint64{GameDefaultMaxFreePvpTicket: &freeTickets}); err != nil {
 		return nil, err
 	}
-	d := &PvpDesign{DailyResetSeconds: reset.ResetSeconds, FreeMirrorTickets: freeTickets, Version: version, Presets: presets, MirrorRanks: map[uint64][]PvpRank{}, MirrorSeasons: map[uint64]uint64{}, ColosseumSeasons: map[uint64]uint64{}, ColosseumRankGroups: map[uint64]uint64{}, ColosseumRanks: map[uint64][]ColosseumRank{}, ColosseumRules: map[uint64]map[uint64][]uint64{}, Blesses: map[uint64]ColosseumBless{}}
+	d := &PvpDesign{DailyResetSeconds: reset.ResetSeconds, FreeMirrorTickets: freeTickets, Version: version, Presets: presets, MirrorPresets: mirror, MirrorRanks: map[uint64][]PvpRank{}, MirrorSeasons: map[uint64]uint64{}, ColosseumSeasons: map[uint64]uint64{}, ColosseumRankGroups: map[uint64]uint64{}, ColosseumRanks: map[uint64][]ColosseumRank{}, ColosseumRules: map[uint64]map[uint64][]uint64{}, Blesses: map[uint64]ColosseumBless{}}
 	loaders := []struct {
 		table string
 		visit func([]byte) error
