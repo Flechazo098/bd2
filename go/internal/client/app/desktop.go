@@ -30,7 +30,8 @@ func Run(runOptions Options) error {
 		BrowseDirectory: func(ctx context.Context, title string) (string, error) {
 			return wailsruntime.OpenDirectoryDialog(ctx, wailsruntime.OpenDialogOptions{Title: title})
 		},
-		Quit: wailsruntime.Quit,
+		Quit:    wailsruntime.Quit,
+		OpenURL: wailsruntime.BrowserOpenURL,
 	}
 	studio := NewStudio(runOptions, host)
 	studio.log().Info("starting native client window", "windows_engine", "WebView2", "macos_engine", "WKWebView")
@@ -41,7 +42,7 @@ func Run(runOptions Options) error {
 		Height:           720,
 		MinWidth:         860,
 		MinHeight:        580,
-		BackgroundColour: options.NewRGB(231, 220, 199),
+		BackgroundColour: options.NewRGB(16, 9, 11),
 		AssetServer: &assetserver.Options{
 			Assets:     assets,
 			Middleware: desktopSecurityHeaders,
@@ -57,7 +58,7 @@ func Run(runOptions Options) error {
 			DisableWebViewDrop: true,
 		},
 		Windows: &windows.Options{
-			Theme:                windows.Light,
+			Theme:                windows.Dark,
 			DisablePinchZoom:     true,
 			IsZoomControlEnabled: false,
 			EnableSwipeGestures:  false,
@@ -65,7 +66,7 @@ func Run(runOptions Options) error {
 		Mac: &mac.Options{
 			About:       &mac.AboutInfo{Title: "BD2 Launcher", Icon: icon},
 			TitleBar:    &mac.TitleBar{HideTitle: true, HideTitleBar: true, FullSizeContent: true, TitlebarAppearsTransparent: true},
-			Appearance:  mac.NSAppearanceNameAqua,
+			Appearance:  mac.NSAppearanceNameDarkAqua,
 			DisableZoom: true,
 		},
 	})
@@ -91,6 +92,10 @@ func desktopSecurityHeaders(next http.Handler) http.Handler {
 		}
 		if r.URL.Path == "/text/format" {
 			launcherText(w, r)
+			return
+		}
+		if r.URL.Path == "/scene/valze.bin" {
+			serveStoryScene(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)

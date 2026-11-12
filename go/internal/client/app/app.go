@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,7 +22,7 @@ import (
 	"bd2server/internal/common/versionconfig"
 )
 
-//go:embed web/index.html web/icon.svg web/icon.png web/icon.ico web/lang/*.json
+//go:embed web/index.html web/icon.svg web/icon.png web/icon.ico web/bg-figure.webp web/bg-smoke.webp web/banner.jpg web/scene/valze.skel web/scene/valze.atlas web/scene/valze.webp web/lang/*.json
 var webFS embed.FS
 
 var errGameAlreadyRunning = errors.New("Brown Dust II is already running") //nolint:staticcheck // ST1005
@@ -35,6 +36,8 @@ type Options struct {
 	PackageDirectory string
 	DownloadManifest string
 	Plugins          clientplugin.Set
+	// NewsURL overrides the launcher news feed; empty uses BD2_NEWS_URL or DefaultNewsURL.
+	NewsURL string
 }
 
 type Request struct {
@@ -73,6 +76,7 @@ type InitialState struct {
 type NativeHost struct {
 	BrowseDirectory func(context.Context, string) (string, error)
 	Quit            func(context.Context)
+	OpenURL         func(context.Context, string)
 }
 
 type Studio struct {
@@ -86,6 +90,8 @@ type Studio struct {
 	launch          func(string, string, *slog.Logger) error
 	savePreferences func(string) error
 	updates         *clientupdate.Manager
+	news            newsCache
+	newsClient      *http.Client
 }
 
 func NewStudio(options Options, host NativeHost) *Studio {
