@@ -1,5 +1,125 @@
 # 更新日志
 
+## client 2.38.11+client.0.2.19 · 2026-11-12
+
+> type: update
+
+### en_us: Version 2.38.11 and farm editing improvements
+
+- Update the game client and resources to 2.38.11.
+- Add rotation and removal for multiple selected objects in the farm editor, including removing editable buildings below their usual minimum count.
+- Gather friend online indicators, pass reward popups, My Room wallpaper fixes, commission navigation fixes, startup window preferences and performance overlay controls in BetterExperience. Each module can be enabled or disabled separately.
+- Refresh extracted sound banks when the game resources or sound quality change, fixing stale audio after updates.
+- Keep inventory and storage capacity checks aligned with the server's item stack rules, including unlimited stacks, and refresh changed stacks correctly.
+
+### zh_cn: 2.38.11 更新与农场编辑优化
+
+- 游戏客户端和资源更新至 2.38.11。
+- 农场编辑器支持对多选物件整体旋转和批量移除，并可移除原本受最低保留数量限制的可编辑建筑。
+- 好友在线标记、通行证领奖弹窗、小屋墙纸修复、委托导航修复、启动窗口偏好和性能浮层控制统一归入 BetterExperience，各模块可独立开关。
+- 游戏资源或音质设置变化后刷新已提取的音频库，修复更新后沿用旧音频缓存的问题。
+- 背包和仓库容量判断与服务器的物品堆叠规则同步，支持无限堆叠，并正确刷新发生变化的堆叠。
+
+### zh_tw: 2.38.11 更新與農場編輯改善
+
+- 遊戲用戶端與資源更新至 2.38.11。
+- 農場編輯器支援整體旋轉及批次移除多選物件，並可移除原本受最低保留數量限制的可編輯建築。
+- 好友上線標記、通行證領獎視窗、小屋牆紙修正、委託導航修正、啟動視窗偏好及效能浮層控制統一移至 BetterExperience，各模組可獨立開關。
+- 遊戲資源或音質設定變更後更新已擷取的音效資料，修正更新後仍使用舊音效快取的問題。
+- 背包及倉庫容量判斷與伺服器的物品堆疊規則同步，支援無限堆疊，並正確更新發生變化的堆疊。
+
+### ja_jp: 2.38.11対応と農場編集の改善
+
+- ゲームクライアントとリソースを2.38.11に更新しました。
+- 農場エディターで複数選択したオブジェクトの一括回転と撤去に対応しました。編集可能な建物は通常の最低設置数を下回って撤去できます。
+- フレンドのオンライン表示、パス報酬のポップアップ、マイルームの壁紙修正、依頼のナビゲーション修正、起動時のウィンドウ設定、パフォーマンス表示の制御をBetterExperienceにまとめました。各機能を個別に切り替えられます。
+- リソースや音質設定の変更時に展開済みのサウンドデータを更新し、アップデート後も古い音声キャッシュが使われる問題を修正しました。
+- インベントリと倉庫の容量判定をサーバーのスタック設定に合わせ、無制限スタックとスタック変更後の表示更新に対応しました。
+
+### ko_kr: 2.38.11 업데이트 및 농장 편집 개선
+
+- 게임 클라이언트와 리소스를 2.38.11로 업데이트했습니다.
+- 농장 편집기에서 여러 오브젝트를 선택해 함께 회전하거나 일괄 제거할 수 있습니다. 편집 가능한 건물은 기본 최소 배치 수 아래로도 제거할 수 있습니다.
+- 친구 온라인 표시, 패스 보상 팝업, 마이룸 벽지 수정, 의뢰 길 안내 수정, 시작 시 창 모드 설정과 성능 표시 제어를 BetterExperience로 모았습니다. 각 모듈을 개별적으로 켜고 끌 수 있습니다.
+- 게임 리소스나 음질 설정이 바뀌면 추출된 사운드 데이터를 갱신하여 업데이트 후에도 오래된 오디오 캐시가 사용되던 문제를 수정했습니다.
+- 인벤토리와 창고의 용량 판정을 서버의 아이템 중첩 규칙과 동기화하고 무제한 중첩 및 변경된 중첩의 표시 갱신을 지원합니다.
+
+## server 2.38.11+server.0.2.6 · 2026-11-12
+
+> type: update
+> migration: irreversible
+> backup: yes
+
+### en_us: Element draws, battle sharing and gameplay fixes
+
+- Update game content, event schedules and gameplay rules for 2.38.11. Back up and migrate 2.37.13 saves before starting this version; reverting only the server program cannot roll back an upgraded save.
+- Support element-selected draws using the required tickets, with rewards restricted to the selected element. Retrying the same draw preserves its result and avoids repeated payment.
+- Save shop favorites to the account and import favorites previously stored by the client.
+- Add separate attack and defense presets for Mirror War, including slot expansion, names, icons and skill settings. Support Golden Colosseum's direct opponent matching and its season's first-turn rules.
+- Preserve turn counts across multi-phase battles, fixing disconnects when entering the next boss phase.
+- Create, look up and delete battle record sharing codes, retaining a history of up to ten codes. Correct costume burst levels and potentials in previously saved battle records.
+- Restore missing permanent content unlock tickets from earned progression and reward records, covering story packs, avatar onboarding, cafeteria introductions and fishing trap unlocks. Check timed tickets against their expiration.
+- Correct event and guide mission completion totals, including progress restored from rewards already claimed. Send expired daily and weekly mission compensation mail in the player's game language.
+- Correct fishing trap timers and settlement. Boat upgrades collect the current catch, honor auto-sell and apply fishing experience; selling fish also updates the fish inventory correctly.
+- Support removing editable farm buildings below their minimum count with BetterExperience, and keep inventory stack limits consistent with each account's rules.
+- Add a collaboration avatar gift with matching outfit pieces, skipping characters and pieces already owned when claimed.
+
+### zh_cn: 属性抽取、战斗分享与玩法修复
+
+- 游戏内容、活动日程和玩法规则更新至 2.38.11。启动前须备份并迁移 2.37.13 存档；存档升级后，仅回退服务端程序无法恢复旧版本。
+- 支持使用指定门票进行属性选择抽取，奖励限定为所选属性；相同抽取请求重试时保留原结果，避免重复扣券。
+- 商店收藏随账号保存，并导入旧客户端本地保存的收藏。
+- 镜中之战新增独立的进攻、防守预设，支持扩展栏位、名称、图标和技能设置；黄金竞技场支持直接匹配对手，并正确遵循赛季先后手规则。
+- 多阶段战斗切换时正确保留回合数，修复进入 Boss 下一阶段时断开连接的问题。
+- 支持创建、查询和删除战斗记录分享码，保留最多十条分享码历史；修正旧战斗记录中的服装爆发等级与潜能显示。
+- 依据已达成进度和已领取奖励记录恢复缺失的永久玩法解锁凭证，涵盖剧情卡带、虚拟形象初始选择、餐厅介绍和鱼篓解锁；限时凭证按有效期校验。
+- 修正活动及引导任务的完成数量统计，已领取奖励对应的进度也能恢复；日常、周常任务到期补发邮件按玩家游戏语言发送。
+- 修正鱼篓计时和结算；升级钓鱼船时结算当前渔获，遵循自动出售选项并发放钓鱼经验，出售鱼类后正确更新鱼类背包。
+- 配合 BetterExperience 支持移除低于最低保留数量的可编辑农场建筑，并保持物品堆叠上限与账号规则一致。
+- 新增联动虚拟形象及配套服饰赠礼，领取时跳过已拥有的角色和部件。
+
+### zh_tw: 屬性抽取、戰鬥分享與玩法修正
+
+- 遊戲內容、活動日程及玩法規則更新至 2.38.11。啟動前須備份並遷移 2.37.13 存檔；存檔升級後，僅退回伺服器程式無法還原舊版本。
+- 支援使用指定票券進行屬性選擇抽取，獎勵限定為所選屬性；重試相同抽取請求時保留原結果，避免重複扣券。
+- 商店收藏隨帳號儲存，並匯入舊用戶端保存在本機的收藏。
+- 鏡中之戰新增獨立的進攻、防守預設，支援擴充欄位、名稱、圖示及技能設定；黃金競技場支援直接配對對手，並正確遵循賽季先後手規則。
+- 多階段戰鬥切換時正確保留回合數，修正進入 Boss 下一階段時斷線的問題。
+- 支援建立、查詢及刪除戰鬥記錄分享碼，保留最多十筆分享碼歷史；修正舊戰鬥記錄中的服裝爆發等級及潛能顯示。
+- 依據已達成進度與已領取獎勵記錄，恢復遺失的永久玩法解鎖憑證，涵蓋劇情卡帶、虛擬形象初始選擇、餐廳介紹及魚簍解鎖；限時憑證依有效期限驗證。
+- 修正活動及引導任務的完成數量統計，也能恢復已領獎對應的進度；日常、週常任務到期補發郵件依玩家遊戲語言寄送。
+- 修正魚簍計時及結算；升級釣魚船時結算目前漁獲，遵循自動出售選項並發放釣魚經驗，出售魚類後正確更新魚類背包。
+- 配合 BetterExperience 支援移除低於最低保留數量的可編輯農場建築，並維持物品堆疊上限與帳號規則一致。
+- 新增聯動虛擬形象及配套服飾贈禮，領取時略過已擁有的角色及部件。
+
+### ja_jp: 属性選択ガチャ、戦闘共有と不具合修正
+
+- ゲームコンテンツ、イベント日程、各種ルールを2.38.11に更新しました。起動前に2.37.13のセーブデータをバックアップして移行してください。移行後はサーバープログラムだけを戻しても旧バージョンには戻せません。
+- 専用チケットを使う属性選択ガチャに対応し、選択した属性の報酬を抽選します。同じ抽選の再送時は結果を保持し、チケットの重複消費を防ぎます。
+- ショップのお気に入りをアカウントに保存し、旧クライアントのローカル設定を取り込みます。
+- 鏡戦争に攻撃用と防御用の独立したプリセットを追加し、枠の拡張、名前、アイコン、スキル設定に対応しました。黄金の闘技場の直接マッチングと、シーズンごとの先攻・後攻ルールに対応しました。
+- 複数段階の戦闘でターン数を維持し、ボスの次段階に移る際に切断される問題を修正しました。
+- 戦闘記録の共有コードの作成、検索、削除に対応し、最大10件のコード履歴を保持します。以前の戦闘記録でコスチュームのバーストレベルと潜在能力が入れ替わる問題を修正しました。
+- 達成済みの進行や受取済みの報酬を基に、不足した永続コンテンツ解放チケットを復元します。ストーリーパック、アバターの初回選択、食堂の紹介、魚かごの解放に対応し、期限付きチケットの有効期限も確認します。
+- イベントとガイドミッションの完了数を修正し、受取済み報酬からも進捗を復元します。期限切れの日次・週次ミッションの補填メールをプレイヤーのゲーム言語で送ります。
+- 魚かごのタイマーと受取処理を修正しました。釣り船の強化時に現在の漁獲を回収し、自動売却設定と釣り経験値を反映します。魚の売却後も所持一覧を正しく更新します。
+- BetterExperienceと組み合わせて、編集可能な農場建物を最低設置数未満まで撤去できます。アイテムのスタック上限もアカウントの設定に合わせます。
+- コラボアバターと対応する衣装パーツのプレゼントを追加しました。受取時に所持済みのキャラクターとパーツを除外します。
+
+### ko_kr: 속성 선택 뽑기, 전투 공유 및 플레이 수정
+
+- 게임 콘텐츠, 이벤트 일정과 플레이 규칙을 2.38.11로 업데이트했습니다. 실행 전에 2.37.13 저장 데이터를 백업하고 이전해야 합니다. 저장 데이터 업그레이드 후에는 서버 프로그램만 되돌려 이전 버전으로 복구할 수 없습니다.
+- 지정된 티켓을 사용하는 속성 선택 뽑기를 지원하며 선택한 속성의 보상만 추첨합니다. 동일한 뽑기 요청을 재시도하면 기존 결과를 유지하고 티켓 중복 소모를 방지합니다.
+- 상점 즐겨찾기를 계정에 저장하고 이전 클라이언트의 로컬 즐겨찾기를 가져옵니다.
+- 거울전쟁에 공격용과 방어용 프리셋을 따로 추가하고 슬롯 확장, 이름, 아이콘과 스킬 설정을 지원합니다. 황금 투기장의 직접 상대 매칭과 시즌별 선후공 규칙을 지원합니다.
+- 다단계 전투에서 턴 수를 유지하여 보스의 다음 단계로 넘어갈 때 연결이 끊기던 문제를 수정했습니다.
+- 전투 기록 공유 코드 생성, 조회와 삭제를 지원하고 최대 10개의 코드 이력을 보관합니다. 이전 전투 기록의 코스튬 버스트 레벨 및 잠재력 표시를 수정했습니다.
+- 달성한 진행도와 수령한 보상 기록을 바탕으로 누락된 영구 콘텐츠 해금 티켓을 복구합니다. 스토리팩, 아바타 최초 선택, 식당 소개와 통발 해금에 적용하며 기간제 티켓의 만료 여부도 확인합니다.
+- 이벤트 및 가이드 미션 완료 수를 수정하고 이미 받은 보상에 해당하는 진행도도 복구합니다. 일일·주간 미션 만료 보상 우편을 플레이어의 게임 언어로 보냅니다.
+- 통발 타이머와 정산을 수정했습니다. 낚싯배를 강화하면 현재 어획물을 수령하며 자동 판매 설정과 낚시 경험치를 반영합니다. 물고기 판매 후 보유 목록도 올바르게 갱신합니다.
+- BetterExperience와 함께 편집 가능한 농장 건물을 최소 배치 수 아래로 제거할 수 있습니다. 아이템 중첩 한도도 계정별 규칙에 맞게 유지합니다.
+- 콜라보 아바타 및 전용 의상 부위 선물을 추가했습니다. 수령 시 이미 보유한 캐릭터와 부위는 제외합니다.
+
 ## client 2.37.13+client.0.2.18 · 2026-10-26
 
 > type: update

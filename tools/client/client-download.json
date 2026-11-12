@@ -1,7 +1,7 @@
 {
-  "game_version": "2.37.13",
-  "game_data_version": "20261021182514",
-  "bundle_version": "20261022174708",
+  "game_version": "2.38.11",
+  "game_data_version": "20261104152727",
+  "bundle_version": "20261104191902",
   "platform": "StandaloneWindows64",
   "server_origin": "https://bd2-test.45.76.195.129.sslip.io",
   "build_origins": [
@@ -13,12 +13,12 @@
     "https://cdn.bd2.pmang.cloud",
     "https://bd2-cdn.akamaized.net"
   ],
-  "game_path": "/Build/Windows/20261023/StandaloneWindows64.2.37.13.zip",
-  "game_sha256": "8f65954eb323fcffb1c29be13205d373d4f8fba3354e2e8d431d263bb2a6ca56",
-  "game_bytes": 413694732,
-  "data_sha256": "f3313a066dd2637678f728136d448adfd413259ae7129a79e109e7332b61a57d",
-  "data_bytes": 194804246,
-  "catalog_sha256": "3e19c645e28b90d3601cd0ed7413dc516399ba2b658e0fa509686527048407b8",
-  "catalog_bytes": 67513445,
-  "catalog_hash": "ae57bde3e9e5cf6ac57f9b0c0ea39b2f"
+  "game_path": "/Build/Windows/20261030/StandaloneWindows64.2.38.11.zip",
+  "game_sha256": "9ab7d137f4d4222ee59726b0764a814d23d446e6c2780a8d54ee21cccd8bf256",
+  "game_bytes": 414205628,
+  "data_sha256": "97f7290bb183cf15099e80646ff9f16cdb0e3b083be69c30548fb364f23c2786",
+  "data_bytes": 199215117,
+  "catalog_sha256": "e8c133e073a92bddc4da77666bdc3f9def5105181a6cee5df75f8fe6cc02ae5c",
+  "catalog_bytes": 68479722,
+  "catalog_hash": "f5e10494590d083c48143e0ab39dd591"
 }

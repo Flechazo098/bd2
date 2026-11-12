@@ -1,6 +1,6 @@
 {
-  "version": "2.37.13",
-  "gamedata_version": "20261021182514",
+  "version": "2.38.11",
+  "gamedata_version": "20261104152727",
   "gifts": [
     {
       "identity": "starter:limited-costumes:not-current-pickup:v1",
@@ -22,6 +22,12 @@
         {"id": 60015, "unlock_text_id": 1500248, "source": "Artbook bonus redemption code"},
         {"id": 60018, "unlock_text_id": 1500268, "source": "Coffee truck thank-you voucher"}
       ]
+    },
+    {
+      "identity": "starter:collaboration-avatars:v1",
+      "title": "Limited Collaboration Avatar Gift",
+      "body": "Kyoka Uzen, Tenka Izumo and Ren Yamashiro avatars with their matching outfit pieces. Already owned characters and pieces are skipped when claimed.",
+      "collaboration_avatar_ids": [18, 19, 20]
     },
     {
       "identity": "starter:prestige-avatar:",
