@@ -6,17 +6,20 @@ using Proto.Net;
 using gamfs;
 using static BD2.GameNames.Game;
 
-namespace Bd2LocalIdentity;
+namespace Bd2BetterExperience.Navigation;
 
 // Cancel the leftover arrival callback after a commission is turned in manually;
 // the game's ClearQuestNav(false) would otherwise replay its dialogue.
-internal static class CommissionNavigation
+internal sealed class CommissionNavigation : IModule
 {
     private static ManualLogSource Log;
 
-    internal static void Install(Harmony harmony, ManualLogSource logger)
+    public string Id => "CommissionNavigation";
+    public string Description => "Stop completed manual-talk commissions from replaying navigation dialogue.";
+
+    public void Install(Harmony harmony)
     {
-        Log = logger;
+        Log = Plugin.Log;
         MethodInfo target = typeof(QuestPacket).GetGameMethod("RefreshQuestNavOnQuestClear", BindingFlags.Static | BindingFlags.NonPublic);
         harmony.Patch(target, prefix: new HarmonyMethod(typeof(CommissionNavigation), nameof(CancelCompletedTalkDestination)));
     }

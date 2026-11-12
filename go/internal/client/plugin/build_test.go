@@ -28,6 +28,7 @@ func TestVerifiedPluginCacheSkipsSDKVersionAndCompilationStages(t *testing.T) {
 	write("game/BrownDust II_Data/Managed/Assembly-CSharp.dll", "fixture")
 	write("game/BepInEx/core/BepInEx.dll", "fixture")
 	write("plugins/LocalIdentity/Plugin.cs", "fixture")
+	write(RegistryFile, `{"plugins":[{"id":"local_identity","project":"LocalIdentity/LocalIdentity.csproj","framework":"netstandard2.1","file":"BD2LocalIdentity.dll","version_key":"local_identity"}],"tools":[]}`)
 	write("go/internal/client/plugin/build.go", "fixture")
 	write("go/internal/buildversion/version.go", "fixture")
 	write("versions.json", "invalid JSON must not be read when cache is current")
@@ -49,7 +50,11 @@ func TestVerifiedPluginCacheSkipsSDKVersionAndCompilationStages(t *testing.T) {
 	if work == "" {
 		t.Fatal("build did not establish a cache workspace")
 	}
-	inputs, err := snapshotInputs(root, filepath.Join(game, "BrownDust II_Data", "Managed"), filepath.Join(game, "BepInEx"), make(fileDigestCache))
+	registry, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs, err := snapshotInputs(root, filepath.Join(game, "BrownDust II_Data", "Managed"), filepath.Join(game, "BepInEx"), registry, make(fileDigestCache))
 	if err != nil {
 		t.Fatal(err)
 	}

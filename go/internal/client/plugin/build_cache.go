@@ -68,8 +68,8 @@ func (cache fileDigestCache) save(path string) error {
 	return saveBuildJSON(path, data)
 }
 
-func snapshotInputs(root, managed, bep string, cache fileDigestCache) (map[string]string, error) {
-	files, err := developmentInputs(root, managed, bep)
+func snapshotInputs(root, managed, bep string, registry Registry, cache fileDigestCache) (map[string]string, error) {
+	files, err := developmentInputs(root, managed, bep, registry)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func snapshotInputs(root, managed, bep string, cache fileDigestCache) (map[strin
 	return inputs, nil
 }
 
-func projectFingerprint(root string, inputs map[string]string, project, versionSource string) (string, error) {
+func projectFingerprint(root string, definitions []Definition, inputs map[string]string, project, versionSource string) (string, error) {
 	var definition Definition
 	for _, candidate := range definitions {
 		if candidate.Name() == project {
@@ -92,7 +92,7 @@ func projectFingerprint(root string, inputs map[string]string, project, versionS
 			break
 		}
 	}
-	relevant := selectDependencyInputs(root, inputs, definition)
+	relevant := selectDependencyInputs(root, definitions, inputs, definition)
 	if versionSource != "" {
 		sum, err := util.SHA256File(versionSource)
 		if err != nil {
@@ -103,8 +103,8 @@ func projectFingerprint(root string, inputs map[string]string, project, versionS
 	return digestInputs(relevant), nil
 }
 
-func selectDependencyInputs(root string, inputs map[string]string, definition Definition) map[string]string {
-	projects := definition.dependencyProjects()
+func selectDependencyInputs(root string, definitions []Definition, inputs map[string]string, definition Definition) map[string]string {
+	projects := definition.dependencyProjects(definitions)
 	relevant := make(map[string]string)
 	for file, sum := range inputs {
 		if strings.HasSuffix(file, ".go") || file == filepath.Join(root, "versions.json") || file == filepath.Join(root, "go", "go.mod") || file == filepath.Join(root, "go", "go.sum") {
@@ -140,7 +140,7 @@ func selectDependencyInputs(root string, inputs map[string]string, definition De
 	return relevant
 }
 
-func dependencyFingerprint(root string, inputs map[string]string, project string) string {
+func dependencyFingerprint(root string, definitions []Definition, inputs map[string]string, project string) string {
 	definition := Definition{ProjectPath: project + "/" + project + ".csproj"}
 	for _, candidate := range definitions {
 		if candidate.Name() == project {
@@ -156,18 +156,22 @@ func dependencyFingerprint(root string, inputs map[string]string, project string
 		}
 		definition.UsesGameSdk = true
 	}
-	return digestInputs(selectDependencyInputs(root, inputs, definition))
+	return digestInputs(selectDependencyInputs(root, definitions, inputs, definition))
 }
 
-func developmentInputs(root, managed, bep string) ([]string, error) {
+func developmentInputs(root, managed, bep string, registry Registry) ([]string, error) {
 	var files []string
+	tools := map[string]bool{}
+	for _, tool := range registry.Tools {
+		tools[filepath.Join(root, "plugins", filepath.Dir(filepath.FromSlash(tool.ProjectPath)))] = true
+	}
 	for _, directory := range []string{filepath.Join(root, "plugins"), filepath.Join(root, "go", "internal", "client", "plugin"), filepath.Join(root, "go", "internal", "buildversion")} {
 		err := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
 			if entry.IsDir() {
-				if entry.Name() == "bin" || entry.Name() == "obj" || entry.Name() == ".git" || entry.Name() == "CaptureEnvironment" || entry.Name() == "samples" {
+				if entry.Name() == "bin" || entry.Name() == "obj" || entry.Name() == ".git" || tools[path] || entry.Name() == "samples" {
 					return filepath.SkipDir
 				}
 				return nil

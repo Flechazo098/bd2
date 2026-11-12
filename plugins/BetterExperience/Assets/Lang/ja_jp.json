@@ -1,0 +1,6 @@
+{
+  "life.batch.remove_name": "選択中の {0} 個のオブジェクト",
+  "life.batch.remove_blocked": "選択中に撤去できないオブジェクトがあります。",
+  "life.batch.rotate_outside": "回転すると配置可能な範囲からはみ出します。",
+  "experience.friend.online": "オンライン"
+}

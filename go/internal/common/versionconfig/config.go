@@ -5,6 +5,7 @@ package versionconfig
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,6 +21,7 @@ var (
 	semanticVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 	releaseVersion  = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)\+(client|server)\.([0-9]+\.[0-9]+\.[0-9]+)$`)
 	resourceVersion = regexp.MustCompile(`^[0-9]{14}$`)
+	pluginKey       = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	currentMu       sync.RWMutex
 	current         *Config
 )
@@ -40,14 +42,9 @@ type Config struct {
 	SourcePath     string         `json:"-"`
 }
 
-type PluginVersions struct {
-	LocalIdentity      string `json:"local_identity"`
-	CaptureEnvironment string `json:"capture_environment"`
-	LoginUI            string `json:"login_ui"`
-	CashShop           string `json:"cash_shop"`
-	FChat              string `json:"fchat"`
-	FBattle            string `json:"fbattle,omitempty"`
-}
+// PluginVersions maps each plugin's version key (see plugins/registry.json)
+// to its three-part version.
+type PluginVersions map[string]string
 
 // Load reads one explicit version file. Unknown fields and trailing JSON are
 // rejected so a misspelled version key cannot silently select stale data.
@@ -74,24 +71,22 @@ func GameData() string { return Current().GameDataVersion }
 func Bundle() string   { return Current().BundleVersion }
 
 func (c Config) Validate() error {
-	for name, value := range map[string]string{
-		"game_version":                c.GameVersion,
-		"plugins.local_identity":      c.Plugins.LocalIdentity,
-		"plugins.capture_environment": c.Plugins.CaptureEnvironment,
-		"plugins.login_ui":            c.Plugins.LoginUI,
-		"plugins.fchat":               c.Plugins.FChat,
-	} {
-		if !semanticVersion.MatchString(value) {
-			return fmt.Errorf("%s must be a numeric three-part version", name)
+	if !semanticVersion.MatchString(c.GameVersion) {
+		return errors.New("game_version must be a numeric three-part version")
+	}
+	if len(c.Plugins) == 0 {
+		return errors.New("plugins must list at least one plugin version")
+	}
+	for id, version := range c.Plugins {
+		if !pluginKey.MatchString(id) || !semanticVersion.MatchString(version) {
+			return fmt.Errorf("plugins.%s must be a numeric three-part version", id)
 		}
 	}
-	for id, pair := range c.Plugins.pairs(c.MinimumPlugins) {
-		if !semanticVersion.MatchString(pair[1]) || compareSemantic(pair[1], pair[0]) > 0 {
+	for id, minimum := range c.MinimumPlugins {
+		current, found := c.Plugins[id]
+		if !found || !semanticVersion.MatchString(minimum) || compareSemantic(minimum, current) > 0 {
 			return fmt.Errorf("minimum_plugins.%s must be a numeric three-part version no newer than plugins.%s", id, id)
 		}
-	}
-	if c.Plugins.FBattle != "" && !semanticVersion.MatchString(c.Plugins.FBattle) {
-		return errors.New("plugins.fbattle must be a numeric three-part version")
 	}
 	if err := validateReleaseVersion("client_version", c.ClientVersion, c.GameVersion, "client"); err != nil {
 		return err
@@ -116,22 +111,9 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// ByID lists the plugin versions under their versions.json keys.
+// ByID returns a copy of the versions under their versions.json keys.
 func (p PluginVersions) ByID() map[string]string {
-	versions := map[string]string{"local_identity": p.LocalIdentity, "capture_environment": p.CaptureEnvironment, "login_ui": p.LoginUI, "cash_shop": p.CashShop, "fchat": p.FChat}
-	if p.FBattle != "" {
-		versions["fbattle"] = p.FBattle
-	}
-	return versions
-}
-
-func (p PluginVersions) pairs(minimum PluginVersions) map[string][2]string {
-	current, lowest := p.ByID(), minimum.ByID()
-	out := map[string][2]string{}
-	for id, version := range current {
-		out[id] = [2]string{version, lowest[id]}
-	}
-	return out
+	return maps.Clone(map[string]string(p))
 }
 
 func compareSemantic(a, b string) int {

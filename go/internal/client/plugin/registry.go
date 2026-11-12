@@ -1,57 +1,90 @@
 package plugin
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"bd2server/internal/common/util"
 )
 
+// RegistryFile lists every client plugin project. Adding a plugin only needs
+// an entry here and its version in versions.json.
+const RegistryFile = "plugins/registry.json"
+
 type Definition struct {
-	ID, ProjectPath, Framework, FileName, VersionKey string
-	UsesGameSdk                                      bool
-	SharedRuntime                                    bool
-	Dependencies                                     []string
+	ID            string   `json:"id"`
+	ProjectPath   string   `json:"project"`
+	Framework     string   `json:"framework"`
+	FileName      string   `json:"file"`
+	VersionKey    string   `json:"version_key,omitempty"`
+	UsesGameSdk   bool     `json:"game_sdk,omitempty"`
+	SharedRuntime bool     `json:"shared_runtime,omitempty"`
+	Dependencies  []string `json:"dependencies,omitempty"`
 }
 
-var definitions = []Definition{
-	{ID: "game_names", ProjectPath: "GameNames/GameNames.csproj", Framework: "netstandard2.0", FileName: "BD2.GameNames.dll", SharedRuntime: true},
-	{ID: "local_identity", ProjectPath: "LocalIdentity/LocalIdentity.csproj", Framework: "netstandard2.1", FileName: "BD2LocalIdentity.dll", VersionKey: "local_identity", UsesGameSdk: true, Dependencies: []string{"game_names"}},
-	{ID: "login_ui", ProjectPath: "LoginUI/LoginUI.csproj", Framework: "netstandard2.1", FileName: "BD2LoginUI.dll", VersionKey: "login_ui", UsesGameSdk: true, Dependencies: []string{"game_names"}},
-	{ID: "cash_shop", ProjectPath: "CashShop/CashShop.csproj", Framework: "netstandard2.1", FileName: "BD2CashShop.dll", VersionKey: "cash_shop", UsesGameSdk: true, Dependencies: []string{"game_names"}},
-	{ID: "fchat", ProjectPath: "FChat/FChat.csproj", Framework: "netstandard2.1", FileName: "BD2FChat.dll", VersionKey: "fchat", UsesGameSdk: true, Dependencies: []string{"game_names", "login_ui"}},
-	{ID: "fbattle", ProjectPath: "FBattle/FBattle.csproj", Framework: "netstandard2.1", FileName: "BD2FBattle.dll", VersionKey: "fbattle", UsesGameSdk: true, Dependencies: []string{"game_names", "local_identity"}},
-	{ID: "brown_dust_x_accel", ProjectPath: "BrownDustXAccel/BrownDustXAccel.csproj", Framework: "netstandard2.1", FileName: "BD2BrownDustXAccel.dll"},
+// Tool is a C# project that is checked with the plugins but never shipped
+// and never an input of the plugin build.
+type Tool struct {
+	ProjectPath string `json:"project"`
 }
 
-func Definitions() []Definition {
-	out := slices.Clone(definitions)
-	for i := range out {
-		out[i].Dependencies = slices.Clone(out[i].Dependencies)
+type Registry struct {
+	Plugins []Definition `json:"plugins"`
+	Tools   []Tool       `json:"tools"`
+}
+
+// Load reads and validates the plugin registry below the repository root.
+func Load(root string) (Registry, error) {
+	var registry Registry
+	path := filepath.Join(root, filepath.FromSlash(RegistryFile))
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return registry, fmt.Errorf("clientplugin: read registry: %w", err)
 	}
-	return out
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&registry); err != nil {
+		return registry, fmt.Errorf("clientplugin: %s: %w", path, err)
+	}
+	if decoder.More() {
+		return registry, fmt.Errorf("clientplugin: %s must contain exactly one JSON object", path)
+	}
+	if err := registry.validate(); err != nil {
+		return registry, err
+	}
+	return registry, nil
 }
 
-func validateDefinitions() error {
-	byID := make(map[string]Definition, len(definitions))
-	outputs, projects := map[string]bool{}, map[string]bool{}
-	for _, d := range definitions {
+func (r Registry) validate() error {
+	if len(r.Plugins) == 0 {
+		return errors.New("clientplugin: registry lists no plugins")
+	}
+	byID := make(map[string]Definition, len(r.Plugins))
+	outputs, projects, versionKeys := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, d := range r.Plugins {
 		if err := validateName(d.FileName); err != nil {
 			return err
 		}
-		if d.ID == "" || d.Name() == "" || d.ProjectPath == "" || filepath.IsAbs(d.ProjectPath) || strings.HasPrefix(filepath.Clean(d.ProjectPath), "..") {
+		if d.ID == "" || d.Framework == "" || !validProject(d.ProjectPath) {
 			return fmt.Errorf("clientplugin: invalid project definition %q", d.ID)
 		}
 		_, duplicate := byID[d.ID]
-		if duplicate || outputs[strings.ToLower(d.FileName)] || projects[d.Name()] {
+		if duplicate || outputs[strings.ToLower(d.FileName)] || projects[d.Name()] || d.VersionKey != "" && versionKeys[d.VersionKey] {
 			return fmt.Errorf("clientplugin: duplicate plugin definition %s", d.ID)
 		}
-		byID[d.ID], outputs[strings.ToLower(d.FileName)], projects[d.Name()] = d, true, true
+		byID[d.ID], outputs[strings.ToLower(d.FileName)], projects[d.Name()], versionKeys[d.VersionKey] = d, true, true, true
+	}
+	for _, tool := range r.Tools {
+		name := Definition{ProjectPath: tool.ProjectPath}.Name()
+		if !validProject(tool.ProjectPath) || projects[name] || name == "GameSdk" {
+			return fmt.Errorf("clientplugin: invalid tool project %q", tool.ProjectPath)
+		}
+		projects[name] = true
 	}
 	visited, visiting := map[string]bool{}, map[string]bool{}
 	var visit func(string) error
@@ -75,12 +108,34 @@ func validateDefinitions() error {
 		visiting[id], visited[id] = false, true
 		return nil
 	}
-	for _, d := range definitions {
+	for _, d := range r.Plugins {
 		if err := visit(d.ID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func validProject(project string) bool {
+	clean := filepath.Clean(filepath.FromSlash(project))
+	return project != "" && strings.EqualFold(filepath.Ext(clean), ".csproj") && !filepath.IsAbs(clean) &&
+		clean != ".." && !strings.HasPrefix(clean, ".."+string(filepath.Separator)) && strings.Contains(filepath.ToSlash(clean), "/")
+}
+
+// Project is one C# project the repository checks.
+type Project struct{ Name, File string }
+
+// Projects lists every C# project in check order: the shared SDK, the tools,
+// then the plugins.
+func (r Registry) Projects(root string) []Project {
+	projects := []Project{{"GameSdk", filepath.Join(root, "plugins", "GameSdk", "GameSdk.csproj")}}
+	for _, tool := range r.Tools {
+		projects = append(projects, Project{Definition{ProjectPath: tool.ProjectPath}.Name(), filepath.Join(root, "plugins", filepath.FromSlash(tool.ProjectPath))})
+	}
+	for _, d := range r.Plugins {
+		projects = append(projects, Project{d.Name(), d.ProjectFile(root)})
+	}
+	return projects
 }
 
 func (d Definition) Name() string {
@@ -95,7 +150,7 @@ func (d Definition) Output(root string) string {
 	return filepath.Join(filepath.Dir(d.ProjectFile(root)), "bin", "Release", d.Framework, d.FileName)
 }
 
-func (d Definition) dependencyProjects() map[string]bool {
+func (d Definition) dependencyProjects(definitions []Definition) map[string]bool {
 	projects := map[string]bool{d.Name(): true}
 	var visit func(Definition)
 	visit = func(current Definition) {
@@ -112,9 +167,9 @@ func (d Definition) dependencyProjects() map[string]bool {
 	return projects
 }
 
-func verifyDependencyOutputs(root string) error {
+func verifyDependencyOutputs(root string, definitions []Definition) error {
 	for _, d := range definitions {
-		projects := d.dependencyProjects()
+		projects := d.dependencyProjects(definitions)
 		for _, dependency := range definitions {
 			if !dependency.SharedRuntime || d.ID == dependency.ID || !projects[dependency.Name()] {
 				continue
@@ -141,9 +196,18 @@ type Artifact struct {
 
 type Set []Artifact
 
-func Development(root string) Set {
-	set := make(Set, 0, len(definitions))
-	for _, d := range definitions {
+// Development lists the plugin outputs built from the repository at root.
+func Development(root string) (Set, error) {
+	registry, err := Load(root)
+	if err != nil {
+		return nil, err
+	}
+	return registry.Development(root), nil
+}
+
+func (r Registry) Development(root string) Set {
+	set := make(Set, 0, len(r.Plugins))
+	for _, d := range r.Plugins {
 		set = append(set, Artifact{ID: d.ID, Name: d.FileName, Source: d.Output(root), VersionKey: d.VersionKey})
 	}
 	return set

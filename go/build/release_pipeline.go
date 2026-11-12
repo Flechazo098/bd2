@@ -152,7 +152,11 @@ func (r *release) stageAssets() error {
 			return err
 		}
 	}
-	for _, artifact := range clientplugin.Development(root) {
+	plugins, err := clientplugin.Development(root)
+	if err != nil {
+		return err
+	}
+	for _, artifact := range plugins {
 		if err := copyFile(artifact.Source, filepath.Join(r.client, "plugins", artifact.Name)); err != nil {
 			return err
 		}
@@ -223,15 +227,23 @@ func (r *release) writePluginStore() error {
 	if err != nil {
 		return err
 	}
+	plugins, err := clientplugin.Development(r.task.root)
+	if err != nil {
+		return err
+	}
 	byID := versions.Plugins.ByID()
 	store := clientplugin.Store{Version: versions.ClientVersion}
-	for _, artifact := range clientplugin.Development(r.task.root) {
+	for _, artifact := range plugins {
+		version, found := byID[artifact.VersionKey]
+		if artifact.VersionKey != "" && !found {
+			return fmt.Errorf("versions.json has no plugins.%s for %s", artifact.VersionKey, artifact.Name)
+		}
 		sum, err := util.SHA256File(filepath.Join(r.client, "plugins", artifact.Name))
 		if err != nil {
 			return err
 		}
 		id := artifact.ID
-		store.Files = append(store.Files, clientplugin.StoredFile{ID: id, Name: artifact.Name, Version: byID[artifact.VersionKey], SHA256: sum})
+		store.Files = append(store.Files, clientplugin.StoredFile{ID: id, Name: artifact.Name, Version: version, SHA256: sum})
 	}
 	raw, err := json.MarshalIndent(store, "", "  ")
 	if err != nil {

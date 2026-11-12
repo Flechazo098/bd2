@@ -3,16 +3,18 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
 using BD2.GameNames;
-using BepInEx.Logging;
 using HarmonyLib;
 
-namespace Bd2LocalIdentity;
+namespace Bd2BetterExperience.Housing;
 
-internal static class RoomPlacementStability
+internal sealed class RoomPlacementStability : IModule
 {
     private static MethodInfo IsHideGetter;
 
-    internal static void Install(Harmony harmony, ManualLogSource logger)
+    public string Id => "RoomPlacementStability";
+    public string Description => "Handle empty walls safely when placing the first room board skin.";
+
+    public void Install(Harmony harmony)
     {
         Type stateMachine = Game.FindType("MyRoom/<SetupBoardSkinObjectAsync>d__50")
             ?? throw new MissingMemberException("MyRoom board-skin setup state machine is unavailable");
@@ -23,7 +25,7 @@ internal static class RoomPlacementStability
         IsHideGetter = boardSkin.GetGameProperty("IsHide", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetMethod
             ?? throw new MissingMethodException("MyRoomObjectBoardSkin.IsHide is unavailable");
         harmony.Patch(moveNext, transpiler: new HarmonyMethod(typeof(RoomPlacementStability), nameof(NullSafeBoardSkinVisibility)));
-        logger.LogInfo("MyRoom placement tolerates an empty wall before the first board skin");
+        Plugin.Log.LogInfo("MyRoom placement tolerates an empty wall before the first board skin");
     }
 
     private static bool SafeIsHidden(object boardSkin)

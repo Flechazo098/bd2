@@ -26,7 +26,7 @@ internal sealed class ClientRouting : IDisposable
         MethodInfo makeCDNInfo = Game.Method(() => BDNetwork.CommonPacket.MakeCDNInfo(null));
         if (load == null || sendMaintenance == null || makeCDNInfo == null)
         {
-            throw new MissingMethodException("2.37.13 server/resource routing methods were not found");
+            throw new MissingMethodException("2.38.11 server/resource routing methods were not found");
         }
         harmony.Patch(load, postfix: new HarmonyMethod(typeof(ClientRouting), nameof(ApplyServerOriginHook)));
         harmony.Patch(sendMaintenance, prefix: new HarmonyMethod(typeof(ClientRouting), nameof(ApplyServerOriginHook)));
@@ -126,6 +126,7 @@ internal sealed class ClientRouting : IDisposable
                 resources = RequestResourcePolicy(log, config);
             }
             ValidatePolicy(effectiveMode, resources);
+            SoundBankCache.Initialize(resources.bundle_version, log);
             return new ClientRouting(log, config, resources, localResourceServer);
         }
         catch

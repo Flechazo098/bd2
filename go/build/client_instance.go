@@ -81,7 +81,11 @@ func (t task) runClient2(args []string) error {
 			if err := clientplugin.BuildDevelopment(ctx, t.root, game, os.Stdout); err != nil {
 				return err
 			}
-			_, err := clientsetup.InstallPlugins(instance.GameDirectory, clientplugin.Development(t.root))
+			plugins, err := clientplugin.Development(t.root)
+			if err != nil {
+				return err
+			}
+			_, err = clientsetup.InstallPlugins(instance.GameDirectory, plugins)
 			return err
 		}},
 		taskgraph.Task{Name: "instance:launcher", DependsOn: []string{"instance:plugins"}, Run: func(context.Context) error {

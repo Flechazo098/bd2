@@ -192,8 +192,6 @@ internal static class UpdateCompatibility
         bool compatible = true;
         foreach (KeyValuePair<string, string> item in required)
         {
-            // CaptureEnvironment is an official-client evidence tool, never a player plugin.
-            if (item.Key == "capture_environment") continue;
             if (!plugins.TryGetValue(item.Key, out string current) || !AtLeast(current, item.Value, null))
             {
                 Log?.LogWarning($"Client update required: plugin={DiagnosticValue(item.Key)}, loaded={DiagnosticValue(current)}, minimum={DiagnosticValue(item.Value)}");

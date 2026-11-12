@@ -56,6 +56,8 @@
 - `plugins/CaptureEnvironment/`：独立原版对照客户端的抓包插件，不要装进本地服务端客户端。
 - `plugins/GameNames`/`plugins/GameSdk`: 插件开发工具链，让开发过程中使用反混淆名改善开发体验，只有 `GameNames` 需要随同安装。
 
+所有随启动器发布的插件都登记在 `plugins/registry.json`：项目路径、目标框架、输出 DLL、版本键和依赖。新增插件只需在这里加一项，并在 `versions.json` 的 `plugins` 里写上它的版本；只有要求旧插件必须升级时，才在 `minimum_plugins` 里写最低版本。`tools` 里的项目（如 `CaptureEnvironment`）只参与 `check-csharp`，不打包也不下发。
+
 ## 可视化客户端工具
 
 BD2 Launcher 是使用 Wails 的独立桌面游戏启动器。Windows 使用系统 WebView2 Runtime，macOS 使用系统 WKWebView。它提供以下操作：
@@ -63,7 +65,7 @@ BD2 Launcher 是使用 Wails 的独立桌面游戏启动器。Windows 使用系�
 - 选择并验证 Brown Dust II 安装目录。
 - 填写服务器 origin 和端口，自动写入游戏目录下的 `BepInEx/config/bd2.client.json`。
 - 应用带原文件备份的客户端入口补丁。
-- 检查 BepInEx 后安装或更新 `BD2LocalIdentity.dll`、`BD2LoginUI.dll`、`BD2CashShop.dll` 及其共享运行时 `BD2.GameNames.dll`。
+- 检查 BepInEx 后安装或更新 `plugins/registry.json` 登记的插件及其共享运行时 `BD2.GameNames.dll`。
 - 选择官方 CDN、服务器资源源或本地已下载资源。
 
 服主同步官方资源、自建静态 CDN 或配置缓存反代的步骤见 [资源与 CDN 配置指南](RESOURCES.md)。

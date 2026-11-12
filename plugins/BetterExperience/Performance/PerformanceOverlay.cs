@@ -1,65 +1,17 @@
 using System;
-using Bd2.Client;
-using BD2.GameNames;
-using static BD2.GameNames.Game;
 using System.Reflection;
-using BepInEx.Logging;
+using BD2.GameNames;
 using HarmonyLib;
 using UnityEngine;
 
-namespace Bd2LocalIdentity;
+namespace Bd2BetterExperience.Performance;
 
-internal static class ClientPresentation
+internal sealed class PerformanceOverlay : IModule
 {
-    private static ManualLogSource Log;
-    private static MethodInfo SwitchToFullScreenMethod;
-    internal static void Initialize(ManualLogSource logger) => Log = logger;
+    public string Id => "PerformanceOverlay";
+    public string Description => "Hide the native FPS performance overlay.";
 
-    internal static void InstallStartupFullscreen(Harmony harmony, Type appManager)
-    {
-        if (ClientSettings.CurrentInstance != null)
-        {
-            Log?.LogInfo("Client instance startup respects launcher window parameters");
-            return;
-        }
-        MethodInfo initializeResolution = appManager?.GetGameMethod(
-            "InitPCResolution",
-            BindingFlags.Instance | BindingFlags.NonPublic,
-            null,
-            Type.EmptyTypes,
-            null);
-        SwitchToFullScreenMethod = appManager?.GetGameMethod(
-            nameof(AppManager.SwitchToFullScreen),
-            BindingFlags.Instance | BindingFlags.Public,
-            null,
-            [typeof(bool)],
-            null);
-        if (initializeResolution == null || SwitchToFullScreenMethod == null)
-        {
-            throw new MissingMethodException("AppManager fullscreen methods were not found (client version mismatch)");
-        }
-        harmony.Patch(
-            initializeResolution,
-            postfix: new HarmonyMethod(typeof(ClientPresentation), nameof(InitializeResolutionPostfix)));
-        Log?.LogInfo("Native startup fullscreen patch installed");
-    }
-
-    private static void InitializeResolutionPostfix(object __instance)
-    {
-        try
-        {
-            // Use the game's own FullScreenWindow path so the behaviour is
-            // identical on Windows and macOS. This runs once during startup;
-            // later user-initiated switches to windowed mode remain intact.
-            SwitchToFullScreenMethod?.Invoke(__instance, [false]);
-        }
-        catch (Exception ex)
-        {
-            Log?.LogError("Could not apply native startup fullscreen: " + ex);
-        }
-    }
-
-    internal static void InstallPerformanceOverlaySuppression(Harmony harmony)
+    public void Install(Harmony harmony)
     {
         Type fpsCheck = typeof(FPS_Check);
         MethodInfo start = fpsCheck?.GetGameMethod(
@@ -91,13 +43,13 @@ internal static class ClientPresentation
             throw new MissingMethodException("FPS_Check overlay methods were not found (client version mismatch)");
         }
 
-        var skip = new HarmonyMethod(typeof(ClientPresentation), nameof(SkipPerformanceOverlay));
-        var hide = new HarmonyMethod(typeof(ClientPresentation), nameof(HidePerformanceOverlayPostfix));
+        var skip = new HarmonyMethod(typeof(PerformanceOverlay), nameof(SkipPerformanceOverlay));
+        var hide = new HarmonyMethod(typeof(PerformanceOverlay), nameof(HidePerformanceOverlayPostfix));
         harmony.Patch(start, prefix: skip);
         harmony.Patch(render, prefix: skip);
         harmony.Patch(onEnable, postfix: hide);
         harmony.Patch(onInitialize, postfix: hide);
-        Log?.LogInfo("FPS_Check performance overlay disabled");
+        Plugin.Log?.LogInfo("FPS_Check performance overlay disabled");
     }
 
     private static bool SkipPerformanceOverlay(object __instance)
@@ -145,7 +97,7 @@ internal static class ClientPresentation
         }
         catch (Exception ex)
         {
-            Log?.LogError("Could not suppress FPS_Check overlay: " + ex);
+            Plugin.Log?.LogError("Could not suppress FPS_Check overlay: " + ex);
         }
     }
 

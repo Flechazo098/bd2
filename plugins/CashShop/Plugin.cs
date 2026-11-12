@@ -86,7 +86,6 @@ public sealed class Plugin : BaseUnityPlugin
             Patch(typeof(GachaProductButtonElement), "Set", nameof(GachaPrice), true, 6);
             PatchGeneratedReceiver("<SendLoginPassRequest>b__0", nameof(LoginPassRewards));
             PatchGeneratedReceiver("<SendEventRewardRequest>b__0", nameof(EventRewards));
-            PassRewardPresentation.Install(harmony);
             RewardBuffRefresh.Install(harmony);
             PrestigeSkinRewardPresentation.Install(harmony, Log);
             MethodInfo attendance = typeof(EventPacket).GetGameMethod("RecvAttendanceResponse", All, null,
@@ -455,7 +454,7 @@ public sealed class Plugin : BaseUnityPlugin
         foreach (TMP_Text label in container.GetComponentsInChildren<TMP_Text>(true))
         {
             if (label == price || buy != null && label.transform.IsChildOf(buy.transform) || cancel != null && label.transform.IsChildOf(cancel.transform)) continue;
-            if (label.text != "购买费用") continue;
+            if (label.text != LocalTextInfo.GetText(140183)) continue;
             RectTransform rect = label.rectTransform;
             saved[label] = new PriceLabelState
             {

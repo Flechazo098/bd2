@@ -127,10 +127,14 @@ func runClientDevelopmentCommand(args []string) (bool, error) {
 			return buildDevelopmentPlugins(ctx, root, gameDir)
 		}},
 		taskgraph.Task{Name: "client:options", DependsOn: []string{"client:plugins"}, Run: func(context.Context) error {
+			plugins, err := clientplugin.Development(root)
+			if err != nil {
+				return err
+			}
 			options = clientRunOptions{
 				versionConfigPath: filepath.Join(root, "versions.json"),
 				logExecutablePath: filepath.Join(root, "data", "bd2client-dev"),
-				plugins:           clientplugin.Development(root),
+				plugins:           plugins,
 			}
 			return nil
 		}},

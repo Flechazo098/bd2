@@ -216,7 +216,16 @@ func (s *Studio) Browse(input Request) (Response, error) {
 		if dir == "" {
 			return success("Selection cancelled", nil), nil
 		}
-		return success("Installation directory selected", clientsetup.GameStatus{GameDirectory: dir}), nil
+		// An empty directory is a valid install target, so a failed check
+		// only reports what is missing instead of rejecting the selection.
+		status, inspectErr := clientsetup.Inspect(dir, s.versions(dir))
+		if status.GameDirectory == "" {
+			status.GameDirectory = dir
+		}
+		if inspectErr != nil {
+			s.log().Info("selected directory is not a ready game client", "directory", dir, "reason", inspectErr)
+		}
+		return success("Installation directory selected", status), nil
 	})
 }
 

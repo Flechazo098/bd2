@@ -6,14 +6,17 @@ using gamfs;
 using TMPro;
 using TextComponent = BD2.GameSdk.Component;
 
-namespace Bd2FChat;
+namespace Bd2BetterExperience.Social;
 
-internal static class FriendPresence
+internal sealed class FriendPresence : IModule
 {
     private static FieldInfo friendInfo;
     private static FieldInfo introduction;
 
-    internal static void Install(Harmony harmony)
+    public string Id => "FriendPresence";
+    public string Description => "Show a green online indicator in the friend list.";
+
+    public void Install(Harmony harmony)
     {
         const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
         friendInfo = typeof(FriendItem).GetGameField("_friendInfoData", fields)
@@ -31,7 +34,7 @@ internal static class FriendPresence
         var label = introduction.GetValue(__instance) as TMP_Text;
         if (label == null || SG.Time.UnixTimeStampToDateTime(info.LastLoginDate) <= SG.Time.Now()) return true;
         label.richText = true;
-        label.text = "<color=#63D189>● " + TextComponent.Translatable("fchat.friend.online").GetString() + "</color>";
+        label.text = "<color=#63D189>● " + TextComponent.Translatable("experience.friend.online").GetString() + "</color>";
         return false;
     }
 }

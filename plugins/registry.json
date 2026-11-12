@@ -1,0 +1,15 @@
+{
+  "plugins": [
+    {"id": "game_names", "project": "GameNames/GameNames.csproj", "framework": "netstandard2.0", "file": "BD2.GameNames.dll", "shared_runtime": true},
+    {"id": "local_identity", "project": "LocalIdentity/LocalIdentity.csproj", "framework": "netstandard2.1", "file": "BD2LocalIdentity.dll", "version_key": "local_identity", "game_sdk": true, "dependencies": ["game_names"]},
+    {"id": "login_ui", "project": "LoginUI/LoginUI.csproj", "framework": "netstandard2.1", "file": "BD2LoginUI.dll", "version_key": "login_ui", "game_sdk": true, "dependencies": ["game_names"]},
+    {"id": "cash_shop", "project": "CashShop/CashShop.csproj", "framework": "netstandard2.1", "file": "BD2CashShop.dll", "version_key": "cash_shop", "game_sdk": true, "dependencies": ["game_names"]},
+    {"id": "fchat", "project": "FChat/FChat.csproj", "framework": "netstandard2.1", "file": "BD2FChat.dll", "version_key": "fchat", "game_sdk": true, "dependencies": ["game_names", "login_ui"]},
+    {"id": "fbattle", "project": "FBattle/FBattle.csproj", "framework": "netstandard2.1", "file": "BD2FBattle.dll", "version_key": "fbattle", "game_sdk": true, "dependencies": ["game_names", "local_identity"]},
+    {"id": "better_experience", "project": "BetterExperience/BetterExperience.csproj", "framework": "netstandard2.1", "file": "BD2BetterExperience.dll", "version_key": "better_experience", "game_sdk": true, "dependencies": ["game_names"]},
+    {"id": "brown_dust_x_accel", "project": "BrownDustXAccel/BrownDustXAccel.csproj", "framework": "netstandard2.1", "file": "BD2BrownDustXAccel.dll"}
+  ],
+  "tools": [
+    {"project": "CaptureEnvironment/CaptureEnvironment.csproj"}
+  ]
+}

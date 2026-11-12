@@ -19,6 +19,7 @@ namespace Bd2LocalIdentity;
 internal static class ItemStackRefresh
 {
     private const int NotifyField = 1000;
+    private const int PolicyField = 1001;
     private const int RefreshItems = 1 << 0;
     private const int RefreshLife = 1 << 1;
     private static readonly FieldInfo KeepItems = typeof(CommonPacket).GetGameField("_itemKeepInfoDic", BindingFlags.Static | BindingFlags.NonPublic);
@@ -33,17 +34,39 @@ internal static class ItemStackRefresh
         {
             throw new MissingFieldException(nameof(CommonPacket), "_itemKeepInfoDic");
         }
-        harmony.Patch(typeof(NetworkManager).GetGameMethod("OnAfterResponse", BindingFlags.Instance | BindingFlags.NonPublic,
-                null, [typeof(PacketData), typeof(ResponseData)], null),
-            postfix: new HarmonyMethod(typeof(ItemStackRefresh), nameof(AfterResponse)));
+        InventoryStackPolicy.Install(harmony);
+        harmony.Patch(typeof(NetworkManager).GetGameMethod("ResponseCheck", BindingFlags.Instance | BindingFlags.NonPublic,
+                null, [typeof(string), typeof(PacketData), typeof(ResponseData), typeof(byte[])], null),
+            prefix: new HarmonyMethod(typeof(ItemStackRefresh), nameof(BeforeResponse)));
+        harmony.Patch(typeof(CommonPacket).GetGameMethod(nameof(CommonPacket.Reset), BindingFlags.Static | BindingFlags.Public),
+            prefix: new HarmonyMethod(typeof(ItemStackRefresh), nameof(Reset)));
+        harmony.Patch(typeof(CommonPacket).GetGameMethod(nameof(CommonPacket.SendLoginUserRequest), BindingFlags.Static | BindingFlags.Public),
+            prefix: new HarmonyMethod(typeof(ItemStackRefresh), nameof(Reset)));
+        harmony.Patch(Game.Method<NetworkManager>(network => network.Refresh()),
+            prefix: new HarmonyMethod(typeof(ItemStackRefresh), nameof(Reset)));
         harmony.Patch(Game.Method(() => InventoryPacket.RecvItemStorageInfo(null, 0, 0)),
             prefix: new HarmonyMethod(typeof(ItemStackRefresh), nameof(BeforeStorage)));
         host.StartCoroutine(Reload());
     }
 
-    private static void AfterResponse(ResponseData __1)
+    private static void Reset()
     {
-        int flags = Flags(__1?.notify);
+        InventoryStackPolicy.Reset();
+        Interlocked.Exchange(ref pending, 0);
+        reloadingStorage = false;
+    }
+
+    private static void BeforeResponse(ResponseData __2)
+    {
+        if (__2 == null || __2.errorType != 0)
+        {
+            return;
+        }
+        (int flags, int policy) = ReadNotify(__2.notify);
+        if (InventoryStackPolicy.Apply(policy))
+        {
+            Log.LogInfo("Inventory stack policy applied: unlimited=" + (policy == 2));
+        }
         for (int seen = Volatile.Read(ref pending); flags != 0 && (seen & flags) != flags;)
         {
             int previous = Interlocked.CompareExchange(ref pending, seen | flags, seen);
@@ -55,29 +78,40 @@ internal static class ItemStackRefresh
         }
     }
 
-    private static int Flags(string notify)
+    private static (int Flags, int Policy) ReadNotify(string notify)
     {
         if (string.IsNullOrEmpty(notify))
         {
-            return 0;
+            return (0, 0);
         }
         try
         {
             using var input = new CodedInputStream(Convert.FromBase64String(notify));
+            int flags = 0;
+            int policy = 0;
             for (uint tag; (tag = input.ReadTag()) != 0;)
             {
                 if (tag == WireFormat.MakeTag(NotifyField, WireFormat.WireType.Varint))
                 {
-                    return (int)input.ReadUInt64();
+                    flags |= (int)input.ReadUInt64();
                 }
-                input.SkipLastField();
+                else if (tag == WireFormat.MakeTag(PolicyField, WireFormat.WireType.Varint))
+                {
+                    ulong value = input.ReadUInt64();
+                    policy = value == 1 || value == 2 ? (int)value : 1;
+                }
+                else
+                {
+                    input.SkipLastField();
+                }
             }
+            return (flags, policy);
         }
         catch (Exception ex) when (ex is FormatException or InvalidProtocolBufferException)
         {
             // The game itself reports a malformed notify.
         }
-        return 0;
+        return (0, 0);
     }
 
     // Item storage replies add to the counts the client already holds, so the

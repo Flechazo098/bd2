@@ -43,7 +43,6 @@ public sealed class Plugin : BaseUnityPlugin
                 AppDomain.CurrentDomain.ProcessExit += delegate { DisposeRouting(); };
                 AppDomain.CurrentDomain.DomainUnload += delegate { DisposeRouting(); };
             }
-            Type appManager = typeof(AppManager);
             MethodInfo getter = Game.Getter<AppManager, bool>(app => app.IsPlatformLogin);
             if (getter == null || getter.ReturnType != typeof(bool) || getter.GetParameters().Length != 0)
             {
@@ -57,18 +56,13 @@ public sealed class Plugin : BaseUnityPlugin
             harmony.Patch(getter, prefix: new HarmonyMethod(prefix));
             TryInstall("OS time zone device country", () => SystemTimeZoneRegion.Install(harmony, Logger));
 
-            ClientPresentation.Initialize(Logger);
             LocalAccountPolicy.Initialize(Logger);
             ClientDiagnostics.Initialize(Logger);
             Type introUI = typeof(IntroUI);
             Routing.Install(harmony);
-            TryInstall("startup fullscreen", () => ClientPresentation.InstallStartupFullscreen(harmony, appManager));
-            TryInstall("performance overlay suppression", () => ClientPresentation.InstallPerformanceOverlaySuppression(harmony));
-            TryInstall("debugger error notification suppression", () => DebuggerErrorNotification.Install(harmony, Logger));
             TryInstall("maintenance timeout guard", () => ClientDiagnostics.InstallMaintenanceTimeoutGuard(harmony, introUI));
             TryInstall("age-gate persistence", () => LocalAccountPolicy.InstallAgeGatePersistence(harmony));
             TryInstall("database diagnostics", () => ClientDiagnostics.InstallDatabaseDiagnostics(harmony));
-            TryInstall("commission navigation completion", () => CommissionNavigation.Install(harmony, Logger));
             TryInstall("field reward position ordering", () => FieldRewardPosition.Install(harmony, Logger));
             TryInstall("battle checkpoint", () => BattleCheckpoint.Install(harmony, Logger));
             TryInstall("battle preparation recovery", () => BattlePreparation.Install(harmony));
@@ -81,7 +75,6 @@ public sealed class Plugin : BaseUnityPlugin
             TryInstall("notice presentation", () => NoticePresentation.Install(harmony));
             TryInstall("event request diagnostics", () => EventRequestDiagnostics.Install(harmony, Logger));
             TryInstall("item stack refresh", () => ItemStackRefresh.Install(harmony, this, Logger));
-            TryInstall("room placement stability", () => RoomPlacementStability.Install(harmony, Logger));
             Logger.LogInfo("Local identity active: AppManager.IsPlatformLogin => false");
         }
         catch (Exception ex)

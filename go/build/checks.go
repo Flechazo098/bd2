@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"slices"
 
 	"bd2server/internal/client/plugin"
@@ -11,7 +10,16 @@ import (
 )
 
 func (t task) checkCSharp(projects []string) error {
-	allowed := csharpProjects()
+	registry, err := plugin.Load(t.root)
+	if err != nil {
+		return err
+	}
+	files := map[string]string{}
+	var allowed []string
+	for _, project := range registry.Projects(t.root) {
+		files[project.Name] = project.File
+		allowed = append(allowed, project.Name)
+	}
 	if len(projects) == 0 {
 		projects = allowed
 	}
@@ -26,13 +34,7 @@ func (t task) checkCSharp(projects []string) error {
 			continue
 		}
 		seen[project] = true
-		file := filepath.Join(t.root, "plugins", project, project+".csproj")
-		for _, definition := range plugin.Definitions() {
-			if definition.Name() == project {
-				file = definition.ProjectFile(t.root)
-				break
-			}
-		}
+		file := files[project]
 		build, format := "csharp:build:"+project, "csharp:style:"+project
 		tasks = append(tasks,
 			taskgraph.Task{Name: build, Run: func(context.Context) error {
@@ -47,12 +49,4 @@ func (t task) checkCSharp(projects []string) error {
 	}
 	tasks = append(tasks, taskgraph.Task{Name: "check-csharp", DependsOn: targets})
 	return t.execute("check-csharp", tasks...)
-}
-
-func csharpProjects() []string {
-	projects := []string{"GameSdk", "CaptureEnvironment"}
-	for _, d := range plugin.Definitions() {
-		projects = append(projects, d.Name())
-	}
-	return projects
 }

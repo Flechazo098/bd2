@@ -23,9 +23,6 @@ import (
 // BuildDevelopment compiles the client plugins as one dependency graph, sharing
 // the game SDK and version preparation across the entry projects.
 func BuildDevelopment(ctx context.Context, root, gameDir string, progress io.Writer) error {
-	if err := validateDefinitions(); err != nil {
-		return err
-	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -38,6 +35,11 @@ func BuildDevelopment(ctx context.Context, root, gameDir string, progress io.Wri
 	if err != nil {
 		return err
 	}
+	registry, err := Load(root)
+	if err != nil {
+		return err
+	}
+	definitions := registry.Plugins
 	managed := filepath.Join(installation.Data, "Managed")
 	identity := sha256.Sum256([]byte(root + "\x00" + managed + "\x00" + installation.BepInEx))
 	work := filepath.Join(root, ".build", "client-plugins", hex.EncodeToString(identity[:12]))
@@ -54,7 +56,7 @@ func BuildDevelopment(ctx context.Context, root, gameDir string, progress io.Wri
 	defer func() { _ = digests.save(digestPath) }()
 	_, _ = fmt.Fprintln(progress, "Client plugins: checking source, game DLL and output fingerprints...")
 	cacheStarted := time.Now()
-	inputs, err := snapshotInputs(root, managed, installation.BepInEx, digests)
+	inputs, err := snapshotInputs(root, managed, installation.BepInEx, registry, digests)
 	if err != nil {
 		return err
 	}
@@ -75,8 +77,8 @@ func BuildDevelopment(ctx context.Context, root, gameDir string, progress io.Wri
 	compileInputsDir := filepath.Join(work, "compile-inputs")
 	sdkInputs := filepath.Join(compileInputsDir, "sdk.g.cs")
 	namesInputs := filepath.Join(compileInputsDir, "names.g.cs")
-	sdkFingerprint := dependencyFingerprint(root, inputs, "GameSdk")
-	namesFingerprint := dependencyFingerprint(root, inputs, "GameNames")
+	sdkFingerprint := dependencyFingerprint(root, definitions, inputs, "GameSdk")
+	namesFingerprint := dependencyFingerprint(root, definitions, inputs, "GameNames")
 	sdkInputsKey := map[string]string{"sdk": sdkFingerprint, "game_version": gameVersion}
 	for file, sum := range inputs {
 		if strings.HasPrefix(file, managed+string(filepath.Separator)) || strings.HasPrefix(file, installation.BepInEx+string(filepath.Separator)) {
@@ -140,7 +142,7 @@ func BuildDevelopment(ctx context.Context, root, gameDir string, progress io.Wri
 				if err := buildversion.Generate(versionConfig, filepath.Join(versionDir, project.VersionKey+".g.cs"), project.VersionKey); err != nil {
 					return err
 				}
-				inputStamp, err := projectFingerprint(root, inputs, project.Name(), filepath.Join(versionDir, project.VersionKey+".g.cs"))
+				inputStamp, err := projectFingerprint(root, definitions, inputs, project.Name(), filepath.Join(versionDir, project.VersionKey+".g.cs"))
 				if err != nil {
 					return err
 				}
@@ -154,7 +156,7 @@ func BuildDevelopment(ctx context.Context, root, gameDir string, progress io.Wri
 		}},
 		taskgraph.Task{Name: "pluginsCompile", DependsOn: []string{"versionSources"}, Run: func(context.Context) error {
 			compileStarted := time.Now()
-			if err := writeAggregateProject(filepath.Join(work, "ClientPlugins.proj"), root); err != nil {
+			if err := writeAggregateProject(filepath.Join(work, "ClientPlugins.proj"), root, definitions); err != nil {
 				return err
 			}
 			_, _ = fmt.Fprintf(progress, "Client plugins: compiling all %d plugins as one parallel dependency graph...\n", len(definitions))
@@ -190,7 +192,7 @@ func BuildDevelopment(ctx context.Context, root, gameDir string, progress io.Wri
 					outputs = append(outputs, filepath.Join(versionDir, project.VersionKey+".g.cs"), filepath.Join(compileInputsDir, project.VersionKey+".g.cs"))
 				}
 			}
-			if err := verifyDependencyOutputs(root); err != nil {
+			if err := verifyDependencyOutputs(root, definitions); err != nil {
 				return err
 			}
 			sums := make(map[string]string, len(outputs))
@@ -201,7 +203,7 @@ func BuildDevelopment(ctx context.Context, root, gameDir string, progress io.Wri
 				}
 				sums[output] = sum
 			}
-			finalInputs, err := snapshotInputs(root, managed, installation.BepInEx, digests)
+			finalInputs, err := snapshotInputs(root, managed, installation.BepInEx, registry, digests)
 			if err != nil {
 				return err
 			}
@@ -289,7 +291,7 @@ func runPluginBuild(ctx context.Context, root string, progress io.Writer, args .
 	return nil
 }
 
-func writeAggregateProject(path, root string) error {
+func writeAggregateProject(path, root string, definitions []Definition) error {
 	var content, properties bytes.Buffer
 	content.WriteString("<Project DefaultTargets=\"Build\"><ItemGroup>")
 	properties.WriteString("<Project>")

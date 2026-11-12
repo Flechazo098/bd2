@@ -309,7 +309,6 @@ func (t task) releasePublish(args []string) error {
 
 	server := &releasepkg.Component{Version: versions.ServerVersion, Date: date(serverEntry), Notes: serverEntry.Notes(), Image: opts.image,
 		Migration: &releasepkg.Migration{Kind: serverEntry.Migration, Backup: serverEntry.Backup}, MinimumPlugins: versions.MinimumPlugins.ByID()}
-	delete(server.MinimumPlugins, "capture_environment")
 	if serverEntry.Migration != releasepkg.MigrationNone {
 		server.Migration.Note = i18n.Text{}
 		for locale, notes := range serverEntry.Notes() {

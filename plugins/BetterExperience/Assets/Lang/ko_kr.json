@@ -1,0 +1,6 @@
+{
+  "life.batch.remove_name": "선택한 오브젝트 {0}개",
+  "life.batch.remove_blocked": "선택한 오브젝트 중 철거할 수 없는 오브젝트가 있습니다.",
+  "life.batch.rotate_outside": "회전하면 배치 가능한 범위를 벗어납니다.",
+  "experience.friend.online": "온라인"
+}

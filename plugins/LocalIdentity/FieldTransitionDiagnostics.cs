@@ -26,7 +26,7 @@ internal static class FieldTransitionDiagnostics
     internal static void Install(Harmony harmony, ManualLogSource logger)
     {
         Log = logger;
-        Patch(harmony, Game.Method(() => QuestPacket.SendQuestClearRequest(0)), nameof(QuestClearSend));
+        Patch(harmony, Game.Method(() => QuestPacket.SendQuestClearRequest(0, false)), nameof(QuestClearSend));
         Patch(harmony, typeof(QuestPacket).GetGameMethod("RecvQuestClearResponse",
             BindingFlags.NonPublic | BindingFlags.Static, null, [typeof(byte[]), typeof(int), typeof(int), typeof(Action)], null), nameof(QuestClearReceive));
         Patch(harmony, Game.Method(() => QuestInfo.PlayQuestCinemaTimeline(0, false, null, null)), nameof(QuestCinema));

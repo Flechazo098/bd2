@@ -1,0 +1,6 @@
+{
+  "life.batch.remove_name": "{0} selected objects",
+  "life.batch.remove_blocked": "Some of the selected objects cannot be removed.",
+  "life.batch.rotate_outside": "Rotating would move objects outside the placeable area.",
+  "experience.friend.online": "Online"
+}

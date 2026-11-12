@@ -6,11 +6,11 @@ using System.Reflection;
 using BD2.GameNames;
 using HarmonyLib;
 
-namespace Bd2CashShop;
+namespace Bd2BetterExperience.Rewards;
 
 // Native pass callbacks save rewards but discard their presentation list.
 // Capture that list after the native save and feed it to the native popup.
-internal static class PassRewardPresentation
+internal sealed class PassRewardPresentation : IModule
 {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     [ThreadStatic] private static Capture current;
@@ -26,7 +26,10 @@ internal static class PassRewardPresentation
         internal readonly List<ItemBaseInfo> Rewards = [];
     }
 
-    internal static void Install(Harmony harmony)
+    public string Id => "PassRewardPresentation";
+    public string Description => "Show pass rewards and merge their presentation when collecting all.";
+
+    public void Install(Harmony harmony)
     {
         MethodInfo receiver = typeof(MissionPassPacket).GetNestedTypes(All)
             .SelectMany(type => type.GetMethods(All | BindingFlags.DeclaredOnly))

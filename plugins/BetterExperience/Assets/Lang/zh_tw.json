@@ -1,0 +1,6 @@
+{
+  "life.batch.remove_name": "已選擇的 {0} 個物件",
+  "life.batch.remove_blocked": "所選物件中有無法拆除的物件。",
+  "life.batch.rotate_outside": "旋轉後會超出可放置的範圍。",
+  "experience.friend.online": "線上"
+}
