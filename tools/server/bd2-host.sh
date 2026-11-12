@@ -1,6 +1,7 @@
 #!/bin/sh
 # bd2-host.sh: everything a Docker host does for bd2server, in one place.
 #
+#   --target dev|beta COMMAND selects an isolated host configuration.
 #   setup [SOURCE]     first install and deploy local source (safe to rerun)
 #   setup --image REF  first install and deploy a Docker image
 #   install [SOURCE]   prepare directories, secrets, a Compose template and the
@@ -17,7 +18,20 @@
 set -eu
 umask 077
 
+TARGET=
 CONFIG=/etc/bd2/host.conf
+case "${1:-}" in
+    --target)
+        [ "$#" -ge 3 ] || { printf '%s\n' 'usage: bd2-host.sh --target dev|beta COMMAND [ARGS]' >&2; exit 2; }
+        TARGET=$2
+        case "$TARGET" in
+            dev) CONFIG=/etc/bd2/host.conf ;;
+            beta) CONFIG=/etc/bd2/hosts/beta.conf ;;
+            *) printf '%s\n' 'target must be dev or beta' >&2; exit 2 ;;
+        esac
+        [ -f "$CONFIG" ] || { printf 'missing target configuration: %s\n' "$CONFIG" >&2; exit 2; }
+        shift 2 ;;
+esac
 
 load_config() {
     BD2_DIR=/opt/bd2
@@ -49,6 +63,12 @@ load_config() {
     [ -n "$COMPOSE_FILE" ] || COMPOSE_FILE=$BD2_DIR/compose.yaml
     UPDATES=$DATA_DIR/updates
     SELF=$BD2_DIR/bd2-host.sh
+    UNIT=bd2-docker-update
+    TARGET_ARGS=
+    if [ "$TARGET" = beta ]; then
+        UNIT=bd2-beta-docker-update
+        TARGET_ARGS=' --target beta'
+    fi
 }
 
 log() { printf 'bd2-host: %s\n' "$*"; }
@@ -107,20 +127,16 @@ resolve_image() {
     docker image inspect --format '{{.Id}}' "$1"
 }
 
-# build_image COMMIT prints the immutable image ID built from a fresh
-# worktree, so ignored local files never enter the build context.
+# Published automatic updates build only committed files, without a checkout.
 build_image() {
-    build_dir=$(mktemp -d) || die 'cannot create a build directory'
-    # COPY keeps file modes and the image runs as an unprivileged user, so
-    # check out with a normal umask instead of this script's private 077.
-    if ! (umask 022 && git -C "$SOURCE_DIR" -c core.hooksPath=/dev/null worktree add --quiet --detach "$build_dir/source" "$1"); then
-        rmdir "$build_dir"
-        die "cannot check out $1"
+    archive=$(mktemp) || die 'cannot create a source archive'
+    if ! git -C "$SOURCE_DIR" archive --format=tar "$1" >"$archive"; then
+        rm -f "$archive"
+        die "cannot archive $1"
     fi
     built=$(docker build --quiet --label "org.opencontainers.image.revision=$1" -t "bd2server:$1" \
-        -f "$build_dir/source/Dockerfile.server" "$build_dir/source") || built=
-    git -C "$SOURCE_DIR" worktree remove --force "$build_dir/source" >/dev/null 2>&1 || true
-    rmdir "$build_dir" 2>/dev/null || true
+        -f Dockerfile.server - <"$archive") || built=
+    rm -f "$archive"
     printf '%s\n' "$built" | grep -Eq '^sha256:[0-9a-f]{64}$' || die "building $1 failed"
     printf '%s\n' "$built"
 }
@@ -234,7 +250,7 @@ cmd_install() {
     if [ "$(readlink -f "$0")" != "$(readlink -f "$SELF" 2>/dev/null || true)" ]; then
         install -m 700 -o root -g root "$0" "$SELF"
     fi
-    cat >/etc/systemd/system/bd2-docker-update.service <<EOF
+    cat >/etc/systemd/system/$UNIT.service <<EOF
 [Unit]
 Description=Switch bd2server to the image it requested
 After=network-online.target docker.service
@@ -246,12 +262,12 @@ StartLimitBurst=3
 [Service]
 Type=oneshot
 UMask=0077
-ExecStart=$SELF handoff
+ExecStart=$SELF$TARGET_ARGS handoff
 # Builds can exceed the default oneshot timeout.
 TimeoutStartSec=30min
 TimeoutStopSec=30
 EOF
-    cat >/etc/systemd/system/bd2-docker-update.path <<EOF
+    cat >/etc/systemd/system/$UNIT.path <<EOF
 [Unit]
 Description=Watch for bd2server image update requests
 
@@ -259,14 +275,14 @@ Description=Watch for bd2server image update requests
 # PathExists also catches requests written while this host was down.
 PathExists=$UPDATES/docker-request.json
 PathExists=$UPDATES/docker-request.processing.json
-Unit=bd2-docker-update.service
+Unit=$UNIT.service
 
 [Install]
 WantedBy=multi-user.target
 EOF
-    chmod 644 /etc/systemd/system/bd2-docker-update.service /etc/systemd/system/bd2-docker-update.path
+    chmod 644 /etc/systemd/system/$UNIT.service /etc/systemd/system/$UNIT.path
     systemctl daemon-reload
-    systemctl enable --now bd2-docker-update.path >/dev/null
+    systemctl enable --now "$UNIT.path" >/dev/null
     log "installed in $BD2_DIR"
 }
 

@@ -1,0 +1,25 @@
+name: bd2-beta
+services:
+  server:
+    image: ${BD2_SERVER_IMAGE:?bd2-host.sh deploy selects the image}
+    command: [serve, --listen, 0.0.0.0:8080, --data-dir, /app/data]
+    restart: unless-stopped
+    env_file: [/opt/bd2-beta/.env]
+    ports:
+      - "127.0.0.1:8085:8080"
+      - "8445:8444/tcp"
+      - "8445:8444/udp"
+    volumes:
+      - /opt/bd2-beta/data:/app/data
+      - /opt/bd2-beta/tls:/app/tls:ro
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=256m"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    mem_limit: 1536m
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    stop_grace_period: 90s
