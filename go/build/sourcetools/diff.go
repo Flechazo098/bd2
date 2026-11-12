@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"bd2server/internal/common/i18n"
 )
 
 type repeatedFlag []string
@@ -22,6 +24,7 @@ func (s *repeatedFlag) Set(v string) error { *s = append(*s, v); return nil }
 type diffReport struct {
 	Tool           string         `json:"tool"`
 	Output         string         `json:"output"`
+	Locale         string         `json:"locale"`
 	Schema         int            `json:"schema"`
 	OldRoot        string         `json:"old_root"`
 	NewRoot        string         `json:"new_root"`
@@ -40,6 +43,7 @@ const diffTool = "bd2.cleandiff_client_source"
 func RunDiff(args []string, out io.Writer) error {
 	f := flag.NewFlagSet("diff", flag.ContinueOnError)
 	f.SetOutput(out)
+	localeFlag := f.String("locale", "zh_cn", "report language: en_us, ko_kr, ja_jp, zh_tw, zh_cn")
 	aFlag := f.String("a", "", "old C# source tree")
 	bFlag := f.String("b", "", "new C# source tree")
 	outputFlag := f.String("out", "cleandiff-report.txt", "summary path; also writes .html/.json/.diff/.noise.diff/.review.diff")
@@ -55,6 +59,16 @@ func RunDiff(args []string, out io.Writer) error {
 		}
 		return e
 	}
+	if !i18n.Supported(*localeFlag) {
+		return fmt.Errorf("unsupported report locale: %s", *localeFlag)
+	}
+	catalog, e := loadDiffLanguages()
+	if e != nil {
+		return e
+	}
+	text := diffText(func(key string, args ...any) string {
+		return catalog.Translate(*localeFlag, key, args...)
+	})
 	if f.NArg() != 0 {
 		return errors.New("diff does not accept positional arguments")
 	}
@@ -106,12 +120,12 @@ func RunDiff(args []string, out io.Writer) error {
 	if e != nil {
 		return e
 	}
-	tasks, symbolsA, symbolsB, warnings := pairTrees(a, b, ia, ib)
+	tasks, symbolsA, symbolsB, warnings := pairTrees(a, b, ia, ib, text)
 	workers := *workersFlag
 	if workers == 0 {
 		workers = min(8, runtime.NumCPU())
 	}
-	if _, e = fmt.Fprintf(out, "旧版 %d / 新版 %d C# 文件；%d workers\n", len(ia), len(ib), workers); e != nil {
+	if _, e = io.WriteString(out, text("cli.inventory", len(ia), len(ib), workers)); e != nil {
 		return e
 	}
 	results := make([]fileResult, len(tasks))
@@ -120,7 +134,7 @@ func RunDiff(args []string, out io.Writer) error {
 	for w := 0; w < min(workers, max(1, len(tasks))); w++ {
 		wg.Go(func() {
 			for i := range jobs {
-				results[i] = compareFile(a, b, tasks[i], *contextFlag, *strictFlag, symbolsA, symbolsB)
+				results[i] = compareFile(a, b, tasks[i], *contextFlag, *strictFlag, symbolsA, symbolsB, text)
 			}
 		})
 	}
@@ -140,12 +154,12 @@ func RunDiff(args []string, out io.Writer) error {
 			renamed++
 		}
 	}
-	report := diffReport{Tool: diffTool, Output: output, Schema: 1, OldRoot: a, NewRoot: b, Workers: workers, Strict: *strictFlag, ElapsedSeconds: time.Since(start).Seconds(), Counts: counts, Warnings: warnings, RenamedPaths: renamed, Files: results}
-	if e = writeReports(output, report); e != nil {
+	report := diffReport{Tool: diffTool, Output: output, Locale: *localeFlag, Schema: 1, OldRoot: a, NewRoot: b, Workers: workers, Strict: *strictFlag, ElapsedSeconds: time.Since(start).Seconds(), Counts: counts, Warnings: warnings, RenamedPaths: renamed, Files: results}
+	if e = writeReports(output, report, text); e != nil {
 		return e
 	}
 	countJSON, _ := json.Marshal(counts)
-	if _, e = fmt.Fprintf(out, "%s\n匹配混淆后缀路径 %d；比较 %.2fs；总计 %.2fs\n摘要: %s\n可视化: %s\n", countJSON, renamed, report.ElapsedSeconds, time.Since(start).Seconds(), output, strings.TrimSuffix(output, filepath.Ext(output))+".html"); e != nil {
+	if _, e = io.WriteString(out, text("cli.complete", countJSON, renamed, report.ElapsedSeconds, time.Since(start).Seconds(), output, strings.TrimSuffix(output, filepath.Ext(output))+".html")); e != nil {
 		return e
 	}
 	if counts["error"] > 0 {
@@ -182,7 +196,7 @@ func checkReportOutput(output string) error {
 	}
 	return nil
 }
-func writeReports(output string, report diffReport) (retErr error) {
+func writeReports(output string, report diffReport, text diffText) (retErr error) {
 	if e := checkReportOutput(output); e != nil {
 		return e
 	}
@@ -203,9 +217,9 @@ func writeReports(output string, report diffReport) (retErr error) {
 	summary, patch, noise, review := strings.Builder{}, strings.Builder{}, strings.Builder{}, strings.Builder{}
 	fmt.Fprintf(&summary, "# %s\n# → %s\n\n", report.OldRoot, report.NewRoot)
 	counts, _ := json.Marshal(report.Counts)
-	fmt.Fprintf(&summary, "%s\n耗时 %.2fs / %d workers\n行号为归一化成员行号；疑似噪声不等于已证明语义相同。\n\n", counts, report.ElapsedSeconds, report.Workers)
+	summary.WriteString(text("summary.timing", counts, report.ElapsedSeconds, report.Workers))
 	for _, w := range report.Warnings {
-		fmt.Fprintf(&summary, "警告: %s\n", w)
+		summary.WriteString(text("summary.warning", w))
 	}
 	for _, r := range report.Files {
 		if r.Status == "unchanged" {
@@ -231,12 +245,12 @@ func writeReports(output string, report diffReport) (retErr error) {
 			}
 		}
 	}
-	fmt.Fprintf(&summary, "\n主差异: %s\n需复核结构: %s\n疑似噪声: %s\n可视化: %s\n结构化报告: %s\n", paths[3], paths[5], paths[4], paths[2], paths[1])
+	summary.WriteString(text("summary.paths", paths[3], paths[5], paths[4], paths[2], paths[1]))
 	jsonData, e := json.MarshalIndent(report, "", "  ")
 	if e != nil {
 		return e
 	}
-	htmlData, e := renderHTML(report)
+	htmlData, e := renderHTML(report, text)
 	if e != nil {
 		return e
 	}

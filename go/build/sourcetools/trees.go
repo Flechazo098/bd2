@@ -92,7 +92,7 @@ func inventory(root string, includes, excludes []string) ([]string, error) {
 
 type fileTask struct{ logical, old, new string }
 
-func pairTrees(a, b string, ia, ib []string) ([]fileTask, map[string]string, map[string]string, []string) {
+func pairTrees(a, b string, ia, ib []string, text diffText) ([]fileTask, map[string]string, map[string]string, []string) {
 	ga, gb := map[string][]string{}, map[string][]string{}
 	for _, p := range ia {
 		logical := suffixPattern.ReplaceAllString(p, "")
@@ -291,7 +291,7 @@ func pairTrees(a, b string, ia, ib []string) ([]fileTask, map[string]string, map
 				side = "new"
 			}
 			for _, p := range sortedSet(remainder) {
-				warnings = append(warnings, fmt.Sprintf("同名类型未能唯一配对，保留为%s独立文件: %s", side, p))
+				warnings = append(warnings, text("warning.unpaired", side, p))
 				tag := sha256.Sum256([]byte(p))
 				ext := filepath.Ext(logical)
 				key := strings.TrimSuffix(logical, ext) + fmt.Sprintf("__unpaired_%s_%x", side, tag[:6]) + ext
@@ -306,7 +306,7 @@ func pairTrees(a, b string, ia, ib []string) ([]fileTask, map[string]string, map
 	sort.Slice(tasks, func(i, j int) bool { return tasks[i].logical < tasks[j].logical })
 	return tasks, symbolsA, symbolsB, warnings
 }
-func compareFile(a, b string, t fileTask, context int, strict bool, symbolsA, symbolsB map[string]string) fileResult {
+func compareFile(a, b string, t fileTask, context int, strict bool, symbolsA, symbolsB map[string]string, text diffText) fileResult {
 	result := fileResult{Path: t.logical, Status: "unchanged", Members: []diffEntry{}, Noise: []diffEntry{}}
 	if t.old != "" {
 		p := t.old
@@ -338,10 +338,10 @@ func compareFile(a, b string, t fileTask, context int, strict bool, symbolsA, sy
 		} else {
 			oldName = "/dev/null"
 		}
-		result.Members = append(result.Members, diffEntry{Name: "整个文件", Kind: result.Status, Diff: unified(render(tokenize(old, symbolsA)), render(tokenize(new, symbolsB)), oldName, newName, context)})
+		result.Members = append(result.Members, diffEntry{Name: text("member.whole_file"), Kind: result.Status, Diff: unified(render(tokenize(old, symbolsA)), render(tokenize(new, symbolsB)), oldName, newName, context)})
 		return result
 	}
-	compared := compareText(old, new, context, strict, symbolsA, symbolsB)
+	compared := compareText(old, new, context, strict, symbolsA, symbolsB, text)
 	compared.Path, compared.OldPath, compared.NewPath = result.Path, result.OldPath, result.NewPath
 	return compared
 }

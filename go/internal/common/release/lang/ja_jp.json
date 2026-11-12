@@ -1,0 +1,7 @@
+{
+  "release.server.title": "サーバー %s アップデート",
+  "release.client.title": "クライアント %s アップデート",
+  "release.section.added": "追加",
+  "release.section.changed": "変更",
+  "release.section.fixed": "修正"
+}

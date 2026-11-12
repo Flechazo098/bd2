@@ -1,0 +1,7 @@
+{
+  "release.server.title": "Server %s update",
+  "release.client.title": "Client %s update",
+  "release.section.added": "Added",
+  "release.section.changed": "Changed",
+  "release.section.fixed": "Fixed"
+}

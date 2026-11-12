@@ -83,12 +83,6 @@ var migrationKinds = map[string]string{
 	MigrationNone: MigrationNone, MigrationReversible: MigrationReversible, MigrationIrreversible: MigrationIrreversible,
 }
 
-// defaultTitles name an untitled language block: "Server 0.3.0 update".
-var defaultTitles = map[string]map[string]string{
-	ComponentServer: {"en_us": "Server %s update", "ko_kr": "서버 %s 업데이트", "ja_jp": "サーバー %s アップデート", "zh_tw": "伺服器 %s 更新", "zh_cn": "服务端 %s 更新"},
-	ComponentClient: {"en_us": "Client %s update", "ko_kr": "클라이언트 %s 업데이트", "ja_jp": "クライアント %s アップデート", "zh_tw": "用戶端 %s 更新", "zh_cn": "客户端 %s 更新"},
-}
-
 type changelogParser struct {
 	entries []Entry
 	current *Entry
@@ -197,7 +191,7 @@ func (p *changelogParser) finishLanguage() error {
 	}
 	if text.Title == "" {
 		v, _ := ParseVersion(p.current.Version)
-		text.Title = fmt.Sprintf(defaultTitles[p.current.Component][p.locale], v.Short())
+		text.Title = texts.Translate(p.locale, "release."+p.current.Component+".title", v.Short())
 	}
 	p.current.Text[p.locale] = text
 	p.locale, p.body = "", nil
@@ -405,10 +399,10 @@ func ChangelogTemplate(component, version string, date time.Time) string {
 		b.WriteString("> migration: none\n")
 	}
 	v, _ := ParseVersion(version)
-	sections := map[string][3]string{"en_us": {"Added", "Changed", "Fixed"}, "zh_cn": {"新增", "调整", "修复"}}
 	for _, locale := range []string{"en_us", "zh_cn"} {
-		fmt.Fprintf(&b, "\n### %s: %s\n", locale, fmt.Sprintf(defaultTitles[component][locale], v.Short()))
-		for _, heading := range sections[locale] {
+		fmt.Fprintf(&b, "\n### %s: %s\n", locale, texts.Translate(locale, "release."+component+".title", v.Short()))
+		for _, section := range []string{"added", "changed", "fixed"} {
+			heading := texts.Translate(locale, "release.section."+section)
 			fmt.Fprintf(&b, "\n#### %s\n\n- \n", heading)
 		}
 	}

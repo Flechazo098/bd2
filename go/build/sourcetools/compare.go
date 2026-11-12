@@ -227,7 +227,7 @@ func memberTokens(m *member) []string {
 	}
 	return m.tokens
 }
-func compareText(old, new string, context int, strict bool, oldSymbols, newSymbols map[string]string) fileResult {
+func compareText(old, new string, context int, strict bool, oldSymbols, newSymbols map[string]string, text diffText) fileResult {
 	result := fileResult{Status: "unchanged", Members: []diffEntry{}, Noise: []diffEntry{}}
 	a, b := tokenize(old, oldSymbols), tokenize(new, newSymbols)
 	if slices.Equal(a, b) {
@@ -275,10 +275,10 @@ func compareText(old, new string, context int, strict bool, oldSymbols, newSymbo
 			}
 		}
 		if !strict && !ambiguous && (left != nil && right != nil && slices.Equal(ca, cb) || simpleUsing) {
-			entry.Reason = "局部名 / 冗余括号 / 推断泛型 / 生成编号 / 标签 / 属性顺序（启发式，需审阅）"
+			entry.Reason = text("reason.normalized")
 			entry.Diff = unified(rawA, rawB, "old", "new", context)
 			if simpleUsing {
-				entry.Reason = "using 声明变化，未做名称绑定证明，保留复核"
+				entry.Reason = text("reason.using")
 				result.Review = append(result.Review, entry)
 			} else {
 				result.Noise = append(result.Noise, entry)
@@ -300,9 +300,9 @@ func compareText(old, new string, context int, strict bool, oldSymbols, newSymbo
 				}
 			}
 			if structural || ambiguous {
-				entry.Reason = "async / 状态机导出结构不同，需复核正文"
+				entry.Reason = text("reason.async")
 				if ambiguous {
-					entry.Reason = "导出代码含同一作用域重名局部，绑定无法可靠恢复"
+					entry.Reason = text("reason.ambiguous")
 				}
 				result.Review = append(result.Review, entry)
 			} else {
@@ -329,11 +329,11 @@ func compareText(old, new string, context int, strict bool, oldSymbols, newSymbo
 	}
 	orderA, orderB := order(da, db, false), order(db, da, false)
 	if !slices.Equal(orderA, orderB) {
-		result.Members = append(result.Members, diffEntry{Name: "声明 / 初始化顺序", Kind: "order", Diff: unified(orderA, orderB, "old order", "new order", context)})
+		result.Members = append(result.Members, diffEntry{Name: text("member.declaration_order"), Kind: "order", Diff: unified(orderA, orderB, "old order", "new order", context)})
 	}
 	methodA, methodB := order(da, db, true), order(db, da, true)
 	if !slices.Equal(methodA, methodB) {
-		result.Noise = append(result.Noise, diffEntry{Name: "方法 / using 排列顺序", Kind: "order", Reason: "同名成员分别比较，声明顺序单独记录", Diff: unified(methodA, methodB, "old order", "new order", context)})
+		result.Noise = append(result.Noise, diffEntry{Name: text("member.method_order"), Kind: "order", Reason: text("reason.order"), Diff: unified(methodA, methodB, "old order", "new order", context)})
 	}
 	if len(result.Members) > 0 {
 		result.Status = "modified"
