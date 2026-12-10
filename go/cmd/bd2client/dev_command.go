@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"bd2server/internal/client/iconresource"
 	clientlayout "bd2server/internal/client/layout"
 	clientplugin "bd2server/internal/client/plugin"
+	"bd2server/internal/client/setup"
 	"bd2server/internal/common/taskgraph"
 )
 
@@ -83,6 +85,9 @@ func relaunchDevelopmentIfNeeded(args []string) (bool, error) {
 func runClientDevelopmentCommand(args []string) (bool, error) {
 	if len(args) == 0 || args[0] != "--dev" {
 		return false, nil
+	}
+	if len(args) >= 2 && args[1] == "prepare-capture-catalog" {
+		return true, prepareCaptureCatalog(args[2:])
 	}
 	if len(args) < 2 || args[1] != "run" {
 		return true, errors.New("usage: bd2client --dev run [--plan] [client options]")
@@ -154,6 +159,20 @@ func runClientDevelopmentCommand(args []string) (bool, error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	return true, graph.Run(ctx, "runClient")
+}
+
+func prepareCaptureCatalog(args []string) error {
+	flags := flag.NewFlagSet("bd2client --dev prepare-capture-catalog", flag.ContinueOnError)
+	game := flags.String("game-dir", "", "official capture client directory")
+	resources := flags.String("resource-dir", "", "shared resource directory")
+	bundle := flags.String("bundle-version", "", "ServerData version")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *game == "" || *resources == "" || *bundle == "" || flags.NArg() != 0 {
+		return errors.New("prepare-capture-catalog requires --game-dir, --resource-dir and --bundle-version")
+	}
+	return setup.InstallCaptureCatalog(*game, *resources, *bundle)
 }
 
 func loadClientDevelopmentConfig(path string) (clientDevelopmentConfig, error) {

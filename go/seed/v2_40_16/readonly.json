@@ -1,5 +1,5 @@
 {
-  "version": "2.38.11",
+  "version": "2.40.16",
   "responses": {
     "/ColosseumUserInfo": {
       "packet_code": 473,

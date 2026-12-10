@@ -35,6 +35,7 @@ public sealed class Plugin : BaseUnityPlugin
                 throw new InvalidOperationException(
                     "persistentDataPath isolation verification failed: " + effectiveDataPath);
             CaptureStorageIsolation.InstallGameDataPath(harmony);
+            SharedGameData.Install(harmony, Paths.GameRootPath);
             PacketCapture.Install(harmony, Logger);
             WriteMetadata();
             Logger.LogInfo("Official capture environment active");

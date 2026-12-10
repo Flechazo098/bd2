@@ -7,7 +7,7 @@
     <RootNamespace>Bd2FBattle</RootNamespace>
     <BD2UsesGameSdk>true</BD2UsesGameSdk>
     <BD2PluginVersionKey>fbattle</BD2PluginVersionKey>
-    <BD2GameVersion>2.38.11</BD2GameVersion>
+    <BD2GameVersion>2.40.16</BD2GameVersion>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="BepInEx"><HintPath>$(BD2BepInExDir)/core/BepInEx.dll</HintPath><Private>false</Private></Reference>

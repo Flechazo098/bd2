@@ -12,7 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginId = "bd2.browndustx.accel";
     public const string Name = "BD2 BrownDustX Accel";
-    public const string Version = "0.1.0";
+    public const string Version = Bd2Build.Versions.Plugin;
     internal static ManualLogSource Log;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0051", Justification = "Unity invokes this instance lifecycle callback.")]

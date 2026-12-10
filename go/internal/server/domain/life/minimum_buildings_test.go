@@ -8,11 +8,11 @@ import (
 	"bd2server/internal/server/domain/life"
 )
 
-// The native editor reads LifeObjectGroupTable.MinCount (field10). The
+// The native editor reads LifeObjectGroupTable.MinCount (field11). The
 // experience module replaces its effective value and marks unplace field100.
 func TestMinimumBuildingOverrideRemovesLastBuildingAndRefundsExactlyOnce(t *testing.T) {
 	g := scenario(t)
-	g.d.Tables["LifeObjectGroupTable"][[3]uint64{302}] = proto(5, 302, 12, 3, 7, 1, 9, 1, 10, 1)
+	g.d.Tables["LifeObjectGroupTable"][[3]uint64{302}] = proto(6, 302, 13, 3, 8, 1, 10, 1, 11, 1)
 	g.call("/LifeWorldChoice", proto(2, 91))
 	g.fund("build-budget", 20, 8)
 	g.build(302, 5, 6)
@@ -66,7 +66,7 @@ func TestMinimumBuildingOverrideRemovesLastBuildingAndRefundsExactlyOnce(t *test
 			t.Fatalf("balance %d:%d=%d want=%d err=%v", currency.typ, currency.id, got, currency.want, err)
 		}
 	}
-	if got := scalar(t, g.d.Row("LifeObjectGroupTable", 302), 10); got != 1 {
+	if got := scalar(t, g.d.Row("LifeObjectGroupTable", 302), 11); got != 1 {
 		t.Fatalf("override changed shared design minimum to %d", got)
 	}
 	g.build(302, 5, 6)
@@ -77,7 +77,7 @@ func TestMinimumBuildingOverrideRemovesLastBuildingAndRefundsExactlyOnce(t *test
 
 func TestMinimumBuildingOverridePreservesNoneditableObjects(t *testing.T) {
 	g := scenario(t)
-	g.d.Tables["LifeObjectGroupTable"][[3]uint64{301}] = proto(5, 301, 12, 3, 7, 0, 10, 1)
+	g.d.Tables["LifeObjectGroupTable"][[3]uint64{301}] = proto(6, 301, 13, 3, 8, 0, 11, 1)
 	g.call("/LifeWorldChoice", proto(2, 91))
 	request := append(child(nil, 2, placement(301, 2, 3)), proto(100, 1)...)
 	if _, err := g.request("/LifeWorldObjectUnplaceSave", request); !errors.Is(err, life.ErrInvalid) {

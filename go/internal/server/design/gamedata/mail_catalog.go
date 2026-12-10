@@ -51,7 +51,7 @@ var mailItemSources = []mailItemSource{
 	{"CollectionTable", 17, 3, 7, "collection", "NameTextTable"},
 	{"MyRoomItemTable", 27, 7, 17, "my_room", "NameTextTable"},
 	{"InstantUseItemTable", 29, 1, 3, "instant_use", "NameTextTable"},
-	{"LifeObjectGroupTable", 65, 5, 11, "life_furniture", "NameTextTable"},
+	{"LifeObjectGroupTable", 65, 6, 12, "life_furniture", "NameTextTable"},
 	{"LifeItemTable", 66, 5, 7, "life_material", "NameTextTable"},
 }
 
@@ -102,7 +102,7 @@ func loadMailCatalog(db *sql.DB) ([]MailCatalogItem, error) {
 				item.resourceType = singleVarint(proto, 13)
 			}
 			if source.table == "LifeObjectGroupTable" {
-				switch singleVarint(proto, 12) {
+				switch singleVarint(proto, 13) {
 				case 3:
 					item.Category = "life_building"
 				case 4:

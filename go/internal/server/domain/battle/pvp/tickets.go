@@ -74,20 +74,28 @@ func (s *Service) RefreshTickets(ctx command.Context) error {
 	return nil
 }
 func (s *Service) spendTickets(ctx command.Context, mode Mode, season uint64, id string, multiplier uint64) error {
-	free, paid, count := uint64(15), uint64(24), s.rules.Design.Mirror.TicketCost*multiplier
+	costs, err := s.ticketCosts(ctx, mode, season, multiplier, 1)
+	if err != nil || len(costs) == 0 {
+		return err
+	}
+	return s.spend(ctx, id, costs)
+}
+
+func (s *Service) ticketCosts(ctx command.Context, mode Mode, season, multiplier, battles uint64) ([]gamedata.BattleReward, error) {
+	free, paid, count := uint64(15), uint64(24), s.rules.Design.Mirror.TicketCost*multiplier*battles
 	if mode == Colosseum {
 		values, err := s.rules.Design.ColosseumRule(season, 9)
 		if err != nil || len(values) != 1 {
-			return fmt.Errorf("pvp: invalid arena ticket amount")
+			return nil, fmt.Errorf("pvp: invalid arena ticket amount")
 		}
 		if values[0] == 0 {
-			return nil
+			return nil, nil
 		}
-		free, paid, count = 52, 53, 1
+		free, paid, count = 52, 53, battles
 	}
 	have, err := s.balance(ctx, free)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	fromFree := min(have, count)
 	var costs []gamedata.BattleReward
@@ -97,7 +105,7 @@ func (s *Service) spendTickets(ctx command.Context, mode Mode, season uint64, id
 	if fromFree < count {
 		costs = append(costs, gamedata.BattleReward{Type: paid, Count: count - fromFree})
 	}
-	return s.spend(ctx, id, costs)
+	return costs, nil
 }
 func (s *Service) ChargeInfo(ctx command.Context) ([]byte, error) {
 	if err := s.RefreshTickets(ctx); err != nil {

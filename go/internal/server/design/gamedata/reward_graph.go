@@ -100,6 +100,35 @@ func (g *RewardGraph) Resolve(rewards []BattleReward) ([]BattleReward, error) {
 	return g.resolve(rewards, true)
 }
 
+// BoxSelection uses the zero-based reward row chosen by ItemSelectionListPopupUI.
+func (g *RewardGraph) BoxSelection(boxID, count, index uint64) ([]BattleReward, bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	groupID, exists := g.boxes[boxID]
+	if !exists {
+		return nil, false, fmt.Errorf("gamedata: unknown random box %d", boxID)
+	}
+	raw := g.groups[groupID]
+	drop, err := optionalScalar(raw, 2)
+	if err != nil || drop != 2 {
+		return nil, false, err
+	}
+	children, err := eventGameRewards(raw, 6, 5, 4)
+	if err != nil || index >= uint64(len(children)) || count == 0 || count > math.MaxInt32 || g.special[boxID] {
+		return nil, true, fmt.Errorf("gamedata: invalid selected box reward %d index %d", boxID, index)
+	}
+	drops, err := optionalScalar(raw, 1)
+	if err != nil || drops == 0 || drops > math.MaxInt32/count {
+		return nil, true, fmt.Errorf("gamedata: invalid selected box quantity %d", boxID)
+	}
+	reward := children[index]
+	if reward.Count == 0 || reward.Count > math.MaxInt32/(count*drops) {
+		return nil, true, fmt.Errorf("gamedata: selected box reward overflow %d", boxID)
+	}
+	reward.Count *= count * drops
+	return []BattleReward{reward}, true, nil
+}
+
 func (g *RewardGraph) resolve(rewards []BattleReward, openRoots bool) ([]BattleReward, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

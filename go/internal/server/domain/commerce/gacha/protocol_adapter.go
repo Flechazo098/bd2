@@ -125,25 +125,38 @@ func (s *Service) saveSelection(ctx command.Context, request []byte) (int, []byt
 	}
 	groupID := selections[0].GroupID
 	group, ok := s.regular.Group(groupID)
-	if !ok || group.GachaType != 1 || group.GachaSubType != 1 || group.SelectCount == 0 {
-		return 198, nil, true, fmt.Errorf("gacha: group %d does not support costume selection", groupID)
+	var count, changeLimit uint64
+	var itemIDs []uint64
+	if ok && group.GachaType == 1 && group.GachaSubType == 1 {
+		count, changeLimit = group.SelectCount, group.SelectionChangeCount
+		for _, gachaID := range []uint64{group.OneTimeGachaID, group.TenTimeGachaID} {
+			itemIDs = append(itemIDs, s.regular.FiveStarIDs(gachaID)...)
+		}
+	} else if s.equipmentCatalog != nil {
+		if equipment, found := s.equipmentCatalog.Group(groupID); found {
+			count, changeLimit = equipment.SelectCount, equipment.SelectionChangeCount
+			if count != 0 {
+				itemIDs = s.equipmentCatalog.SelectionItems(equipment)
+			}
+		}
+	}
+	if count == 0 {
+		return 198, nil, true, fmt.Errorf("gacha: group %d does not support selection", groupID)
 	}
 	// The client clears an incomplete set with one GroupId-only message.
 	if len(selections) == 1 && selections[0].Slot == 0 && selections[0].ItemID == 0 {
-		if err := s.collection.SaveGachaSelections(ctx, groupID, nil, group.SelectionChangeCount); err != nil {
+		if err := s.collection.SaveGachaSelections(ctx, groupID, nil, changeLimit); err != nil {
 			return 198, nil, true, err
 		}
 		return 198, nil, true, nil
 	}
-	expected := int(group.SelectCount)
+	expected := int(count)
 	if len(selections) != expected {
 		return 198, nil, true, fmt.Errorf("gacha: group %d requires %d selections, got %d", groupID, expected, len(selections))
 	}
 	validItems := make(map[uint64]bool)
-	for _, gachaID := range []uint64{group.OneTimeGachaID, group.TenTimeGachaID} {
-		for _, id := range s.regular.FiveStarIDs(gachaID) {
-			validItems[id] = true
-		}
+	for _, id := range itemIDs {
+		validItems[id] = true
 	}
 	seenSlots := make(map[uint64]bool, len(selections))
 	seenItems := make(map[uint64]bool, len(selections))
@@ -154,7 +167,7 @@ func (s *Service) saveSelection(ctx command.Context, request []byte) (int, []byt
 		seenSlots[selection.Slot] = true
 		seenItems[selection.ItemID] = true
 	}
-	if err := s.collection.SaveGachaSelections(ctx, groupID, selections, group.SelectionChangeCount); err != nil {
+	if err := s.collection.SaveGachaSelections(ctx, groupID, selections, changeLimit); err != nil {
 		return 198, nil, true, err
 	}
 	return 198, nil, true, nil
@@ -713,6 +726,18 @@ func (s *Service) buyEquipmentWithIdentity(ctx command.Context, seq, buyType uin
 		if dailyLimit != 0 && s.collection.GachaDailyCount(dailyResetKey(s.now()), group.ID, buyType) >= dailyLimit {
 			return 146, nil, true, fmt.Errorf("gacha: daily equipment draw exhausted group=%d", group.ID)
 		}
+		var selected []uint64
+		if group.SelectCount != 0 {
+			for _, choice := range s.collection.GachaSelections(group.ID) {
+				if design.Grades[choice.ItemID] != 4 {
+					return 146, nil, true, errors.New("gacha: selected equipment is absent from this draw")
+				}
+				selected = append(selected, choice.ItemID)
+			}
+			if uint64(len(selected)) != group.SelectCount {
+				return 146, nil, true, fmt.Errorf("gacha: equipment group %d requires %d selections", group.ID, group.SelectCount)
+			}
+		}
 		var ticketCount uint64
 		for _, ticket := range tickets {
 			if ticket.Count > uint64(design.Count)-ticketCount {
@@ -769,7 +794,7 @@ func (s *Service) buyEquipmentWithIdentity(ctx command.Context, seq, buyType uin
 			priorSR = s.collection.GachaFixedCount(fixed.ID, 2)
 			priorUR = s.collection.GachaFixedCount(fixed.ID, 3)
 		}
-		roll, state, err := design.Roll(priorSR, priorUR, fixed)
+		roll, state, err := design.RollWithSelection(priorSR, priorUR, fixed, group, selected)
 		if err != nil {
 			return 146, nil, true, err
 		}
@@ -802,7 +827,7 @@ func (s *Service) buyEquipmentWithIdentity(ctx command.Context, seq, buyType uin
 		if design.TicketOnly {
 			grant, err = s.collection.GrantEquipmentDraw(ctx, identity)
 		} else {
-			purchase := roster.GachaPurchase{Group: gamedata.GachaGroupDesign{ID: group.ID, PointCount: group.PointCount}, BuyType: buyType, Fixed: fixedStates}
+			purchase := roster.GachaPurchase{Group: gamedata.GachaGroupDesign{ID: group.ID, PointCount: group.PointCount}, BuyType: buyType, Fixed: fixedStates, SelectionApplySortIDs: state.SelectionSorts}
 			if dailyLimit != 0 {
 				purchase.DailyKey, purchase.DailyLimit = dailyResetKey(s.now()), dailyLimit
 			}
@@ -820,6 +845,9 @@ func (s *Service) buyEquipmentWithIdentity(ctx command.Context, seq, buyType uin
 	response = wire.AppendVarint(response, 2, grant.GachaPoint)
 	for _, fixed := range grant.GachaFixed {
 		response = wire.AppendBytes(response, 3, gachaFixedWire(fixed))
+	}
+	for _, sortID := range grant.SelectionApplySortIDs {
+		response = wire.AppendVarint(response, 4, sortID)
 	}
 	if !already {
 		if err := s.recordHistory(ctx, identity, group.ID, design.ID, buyType, uint64(design.Count), 2, group.PickUpItemID, response, grant, historyCost); err != nil {

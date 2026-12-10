@@ -95,7 +95,7 @@ func LoadEventActionsDesign(root, version string) (*EventActionsDesign, error) {
 				r.Rewards = []Reward{{r.V(9), r.V(8), r.V(7)}}
 			}
 			if table == "VotingCountRewardTable" {
-				r.Rewards = []Reward{{r.V(5), r.V(4), r.V(3)}}
+				r.Rewards = []Reward{{r.V(6), r.V(5), r.V(4)}}
 			}
 			d.Tables[table] = append(d.Tables[table], r)
 		}

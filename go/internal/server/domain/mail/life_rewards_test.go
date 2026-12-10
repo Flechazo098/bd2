@@ -57,7 +57,7 @@ func TestOperatorLifeRewardsClaimIntoLifeInventoryExactlyOnce(t *testing.T) {
 	design, err := gamedata.NewLifeCatalog(map[string][][]byte{
 		"LifeDefaultTable":     {encode(21, 0)},
 		"LifeWorldTable":       {encode(4, 91)},
-		"LifeObjectGroupTable": {encode(5, 101, 12, 1)},
+		"LifeObjectGroupTable": {encode(6, 101, 13, 1)},
 		"LifeItemTable":        {encode(5, 201, 8, 9999)},
 	})
 	if err != nil {

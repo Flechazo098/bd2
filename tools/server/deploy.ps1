@@ -6,9 +6,11 @@ param(
     [string]$SourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path,
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'deploy.local.json'),
     [string]$PatchFile,
+    [switch]$BuildOnly,
     [switch]$Wait
 )
 $ErrorActionPreference = 'Stop'
+if ($BuildOnly -and $Action -ne 'deploy') { throw 'BuildOnly requires the deploy action' }
 if ($PatchFile) {
     if ($Target -ne 'dev' -or $Action -ne 'deploy') { throw 'Temporary source patches are restricted to dev deployments' }
     $PatchFile = (Resolve-Path -LiteralPath $PatchFile).Path
@@ -85,6 +87,10 @@ if [ -f "`$source_dir/.bd2-deploy.patch" ]; then
     patch --batch --fuzz=0 -p1 < .bd2-deploy.patch
     rm .bd2-deploy.patch
 fi
+if [ '$([int]$BuildOnly.IsPresent)' = '1' ]; then
+    docker build --quiet -f "`$source_dir/Dockerfile.server" "`$source_dir"
+    exit
+fi
 sh "`$source_dir/tools/server/bd2-host.sh" --target $Target install "`$source_dir"
 set +e
 '$($destination.hostScript)' --target $Target deploy "`$source_dir"
@@ -111,7 +117,7 @@ exit "`$code"
         Invoke-Ssh "sudo tail -n 50 $remote.log"
         if ($state -eq 'running') { throw 'Deployment is still running; inspect the printed remote log' }
         if ($state -ne '0') { throw "Deployment failed ($state); remote log retained" }
-        Invoke-Ssh "sudo $($destination.hostScript) --target $Target status"
+        if (!$BuildOnly) { Invoke-Ssh "sudo $($destination.hostScript) --target $Target status" }
         Invoke-Ssh "sudo rm -f -- $remote.log $remote.result"
     }
 } finally {

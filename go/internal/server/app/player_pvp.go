@@ -69,12 +69,18 @@ func (p *playerAssembly) multiplayerPVP(ctx command.Context) error {
 	}
 	p.pvpService.AttachCompletion(p.completePVP)
 	p.pvpService.AttachPreparation(p.preparePVPRecommendation)
+	if p.shared != nil && p.shared.background != nil {
+		p.pvpService.AttachBackgroundQueue(p.shared.background.enqueue)
+	}
 	return p.login.AttachAdditionalCurrencies(pvpLoginCurrencies{p})
 }
 
 type pvpLoginCurrencies struct{ player *playerAssembly }
 
 func (p pvpLoginCurrencies) AdditionalCurrencies(ctx command.Context) (map[int]uint64, error) {
+	if err := p.player.pvpService.BackgroundLogin(ctx); err != nil {
+		return nil, err
+	}
 	if err := p.player.pvpService.RefreshTickets(ctx); err != nil {
 		return nil, err
 	}

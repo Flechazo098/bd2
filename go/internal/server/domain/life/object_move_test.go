@@ -8,7 +8,7 @@ import (
 // before-position; the after-position carries X, Y and Rotate.
 func TestMoveAcceptsAnAfterPositionWithoutTheObjectID(t *testing.T) {
 	g := scenario(t)
-	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(5, 304, 12, 3, 7, 1)
+	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(6, 304, 13, 3, 8, 1)
 	g.d.Tables["LifeBuildingObjectTable"][[3]uint64{304}] = proto(4, 304, 11, 5)
 	g.call("/LifeWorldChoice", proto(2, 91))
 	g.call("/LifeWorldObjectPlaceSave", child(nil, 2, placement(304, 5, 6)))
@@ -23,7 +23,7 @@ func TestMoveAcceptsAnAfterPositionWithoutTheObjectID(t *testing.T) {
 func TestDeltaMoveCarriesObjectsAcrossChunks(t *testing.T) {
 	g := scenario(t)
 	g.d.Tables["LifeWorldTable"][[3]uint64{91}] = proto(4, 91, 1, 1, 1, 2)
-	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(5, 304, 12, 3, 7, 1)
+	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(6, 304, 13, 3, 8, 1)
 	g.d.Tables["LifeBuildingObjectTable"][[3]uint64{304}] = proto(4, 304, 11, 5)
 	g.call("/LifeWorldChoice", proto(2, 91))
 	g.call("/LifeWorldObjectPlaceSave", child(nil, 2, placement(304, 8, 6)))

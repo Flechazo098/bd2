@@ -28,6 +28,7 @@ type sharedRuntime struct {
 	rooms       *roomResults
 	store       *shared.Store
 	pvp         *ranking.PVP
+	background  *backgroundBattleScheduler
 	pvpDesign   *gamedata.PvpDesign
 	pvpSeasons  []pvp.Season
 	huntRanks   *ranking.MonsterHunt
@@ -47,6 +48,10 @@ func openSharedRuntime(ctx context.Context, c *configuration, design *designCata
 		return nil, err
 	}
 	pvp, err := newSharedPVP(ctx, store, design.pvp.Design, design.pvp.Seasons)
+	if err != nil {
+		return nil, errors.Join(err, store.Close())
+	}
+	background, err := openBackgroundBattleScheduler(ctx, store)
 	if err != nil {
 		return nil, errors.Join(err, store.Close())
 	}
@@ -82,7 +87,7 @@ func openSharedRuntime(ctx context.Context, c *configuration, design *designCata
 	if err != nil {
 		return nil, errors.Join(err, store.Close())
 	}
-	return &sharedRuntime{statistics: design.collectionStatistics, store: store, pvp: pvp, pvpDesign: design.pvp.Design, pvpSeasons: design.pvp.Seasons, huntRanks: huntRanks, castleRanks: castleRanks, rogueRanks: rogueRanks, arcadeRanks: arcadeRanks, guild: guild, friends: friends, rooms: rooms, directory: directory}, nil
+	return &sharedRuntime{statistics: design.collectionStatistics, store: store, pvp: pvp, background: background, pvpDesign: design.pvp.Design, pvpSeasons: design.pvp.Seasons, huntRanks: huntRanks, castleRanks: castleRanks, rogueRanks: rogueRanks, arcadeRanks: arcadeRanks, guild: guild, friends: friends, rooms: rooms, directory: directory}, nil
 }
 
 func (s *sharedRuntime) wake(account string) {
@@ -175,6 +180,9 @@ func (s *sharedRuntime) start(registry *playerRegistry, discovery outboxDiscover
 		return err
 	}
 	s.delivery.Store(d)
+	if s.background != nil {
+		s.background.start(registry)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel, s.done = cancel, make(chan struct{})
 	go func() {
@@ -196,6 +204,9 @@ func (s *sharedRuntime) start(registry *playerRegistry, discovery outboxDiscover
 }
 
 func (s *sharedRuntime) stop() error {
+	if s.background != nil {
+		s.background.stop()
+	}
 	if s.cancel != nil {
 		s.cancel()
 		<-s.done

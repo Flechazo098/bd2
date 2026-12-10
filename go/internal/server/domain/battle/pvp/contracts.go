@@ -142,7 +142,8 @@ type BattleSettled struct {
 	Result, Multiplier, Seed, FirstAttack, Timestamp uint64
 	AttackerChange, DefenderChange                   int64
 	// Stats is the FBattle plugin's end-of-battle report, nil without it.
-	Stats *BattleStats `json:",omitempty"`
+	Stats             *BattleStats `json:",omitempty"`
+	BackgroundVersion int          `json:",omitempty"`
 }
 type SeasonClaimed struct {
 	Version                int

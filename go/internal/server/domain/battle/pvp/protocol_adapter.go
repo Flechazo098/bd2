@@ -27,6 +27,10 @@ var codes = map[string]int{
 type receipt struct{ Request, Response []byte }
 
 func (s *Service) Handle(ctx command.Context, path string, request []byte) (int, []byte, bool, error) {
+	if code, handled := backgroundCodes[path]; handled {
+		body, err := s.handleBackground(ctx, path, request)
+		return code, body, true, err
+	}
 	code, ok := codes[path]
 	if !ok {
 		return 0, nil, false, nil
@@ -87,6 +91,18 @@ func (s *Service) handle(ctx command.Context, mode Mode, path string, request []
 		return s.preset(ctx, path, request)
 	}
 	m := s.state.Modes[mode]
+	if path == "/PvpBattleMatching" || path == "/ColosseumBattleMatching" {
+		job, err := loadBackgroundJob(ctx, mode)
+		if err != nil {
+			return nil, err
+		}
+		if job != nil && job.State == backgroundRunning {
+			season, err := s.activeSeason(mode)
+			if err == nil && job.Season == season.ID {
+				return nil, &command.GameError{PacketCode: codes[path], ErrorType: 2, Message: "pvp: background battle is running"}
+			}
+		}
+	}
 	switch path {
 	case "/ColosseumPromotionRewardInfo":
 		// Current Colosseum design has season rewards only; the native client discards this legacy query's list.
@@ -628,6 +644,9 @@ func (s *Service) history(ctx command.Context, mode Mode) ([]byte, error) {
 			row = wire.AppendVarint(row, 7, id)
 		}
 		row = wire.AppendVarint(row, 9, uint64(change))
+		if b.BackgroundVersion != 0 {
+			row = wire.AppendVarint(row, 12, 1)
+		}
 		if mode == Mirror {
 			row = wire.AppendVarint(row, 11, b.Timestamp)
 		} else {
@@ -693,14 +712,14 @@ func (s *Service) replay(ctx command.Context, mode Mode, request []byte, include
 	}
 	out := wire.AppendBytes(nil, 1, blue.Snapshot.FullDeck)
 	out = wire.AppendBytes(out, 2, red.Snapshot.FullDeck)
-	if mode == Mirror && includeSeeds {
+	if mode == Mirror && includeSeeds && b.BackgroundVersion == 0 {
 		seeds := b.Seeds
 		if len(seeds) == 0 {
 			return nil, fmt.Errorf("pvp: replay random seeds unavailable")
 		}
 		out = appendInts(out, 3, seeds)
 	}
-	if mode == Colosseum {
+	if mode == Colosseum && b.BackgroundVersion == 0 {
 		out = wire.AppendVarint(out, 3, b.Seed)
 		out = wire.AppendVarint(out, 5, b.FirstAttack)
 	}

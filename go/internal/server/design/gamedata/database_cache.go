@@ -68,7 +68,7 @@ func databaseKey(root, version, logical string) (databaseCacheKey, error) {
 	if err != nil {
 		return databaseCacheKey{}, err
 	}
-	abs, err = filepath.EvalSymlinks(abs)
+	abs, err = resolveDatabaseRoot(abs)
 	if err != nil {
 		return databaseCacheKey{}, err
 	}

@@ -39,9 +39,9 @@ func TestMailCatalogIncludesLifeCurrencyObjectsAndAllItemKinds(t *testing.T) {
 	insert("LifeItemTable", 101, encode(5, 101, 7, 1, 9, 1))
 	insert("LifeItemTable", 102, encode(5, 102, 7, 2, 9, 2))
 	insert("LifeItemTable", 103, encode(5, 103, 7, 3, 9, 3))
-	insert("LifeObjectGroupTable", 201, encode(5, 201, 11, 4, 12, 1))
-	insert("LifeObjectGroupTable", 202, encode(5, 202, 11, 5, 12, 3))
-	insert("LifeObjectGroupTable", 203, encode(5, 203, 11, 6, 12, 4))
+	insert("LifeObjectGroupTable", 201, encode(6, 201, 12, 4, 13, 1))
+	insert("LifeObjectGroupTable", 202, encode(6, 202, 12, 5, 13, 3))
+	insert("LifeObjectGroupTable", 203, encode(6, 203, 12, 6, 13, 4))
 	insert("CurrencyTable", 64, encode(3, 64, 5, 7))
 	items, err := loadMailCatalog(db)
 	if err != nil {

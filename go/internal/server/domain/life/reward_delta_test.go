@@ -15,9 +15,9 @@ import (
 // add reward counts. LifeInfo clears those caches before loading full balances.
 func TestNativeRewardDeltasRemainConsistentThroughGatherCraftAndRelog(t *testing.T) {
 	g := scenario(t)
-	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(5, 304, 12, 3, 7, 1)
+	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(6, 304, 13, 3, 8, 1)
 	g.d.Tables["LifeBuildingObjectTable"][[3]uint64{304}] = proto(4, 304, 2, 11)
-	g.d.Tables["LifeObjectGroupTable"][[3]uint64{401}] = proto(5, 401, 12, 1, 7, 1, 9, 10)
+	g.d.Tables["LifeObjectGroupTable"][[3]uint64{401}] = proto(6, 401, 13, 1, 8, 1, 10, 10)
 	g.d.Tables["LifeCraftingObjectTable"][[3]uint64{401}] = proto(1, 401, 3, 3, 4, 501, 5, 66)
 	g.call("/LifeWorldChoice", proto(2, 91))
 	g.call("/LifeWorldObjectPlaceSave", child(nil, 2, placement(304, 5, 6)))
@@ -106,7 +106,7 @@ func TestFoodPurchaseCookingEatingAndBuffLifetime(t *testing.T) {
 		g.d.Tables["LifeBuyItemTable"][[3]uint64{7, id}] = proto(1, 7, 2, id, 3, 1, 4, id, 5, 66, 6, 2, 8, 64)
 	}
 	g.d.Tables["LifeBuffTable"][[3]uint64{601}] = wire.AppendDouble(proto(8, 601, 1, 600, 4, 12), 5, 1)
-	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(5, 304, 12, 3, 7, 1)
+	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(6, 304, 13, 3, 8, 1)
 	g.d.Tables["LifeBuildingObjectTable"][[3]uint64{304}] = proto(4, 304, 2, 13)
 	g.d.Tables["LifeCookTable"][[3]uint64{1}] = proto(1, 1, 2, 2, 3, 10, 4, 502)
 	g.call("/LifeWorldChoice", proto(2, 91))

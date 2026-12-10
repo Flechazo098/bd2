@@ -63,6 +63,31 @@ func (s *Service) matching(ctx command.Context, mode Mode, request []byte) ([]by
 	if e != nil {
 		return nil, e
 	}
+	c, e := s.issueChallenge(mode, season, own, m.Recent, direct, multiplier)
+	if e != nil {
+		return nil, e
+	}
+	if e = s.spendTickets(ctx, mode, season.ID, "pvp:challenge:"+c.ID, multiplier); e != nil {
+		return nil, e
+	}
+	if mode == Mirror {
+		c.MatchReply = mirrorMatching(c)
+	} else {
+		c.MatchReply = colosseumMatching(c, direct)
+	}
+	if s.preparation != nil {
+		if err := s.preparation(ctx, mode, c.ID, cloneSnapshot(c.Attacker), append([]byte(nil), request...)); err != nil {
+			return nil, err
+		}
+	}
+	m.Active = c
+	if e = s.save(ctx); e != nil {
+		return nil, e
+	}
+	return append([]byte(nil), c.MatchReply...), nil
+}
+
+func (s *Service) issueChallenge(mode Mode, season Season, own PublishedSnapshot, recent []string, direct bool, multiplier uint64) (*challenge, error) {
 	count := uint64(1)
 	if mode == Colosseum {
 		values, e := s.rules.Design.ColosseumRule(season.ID, 4)
@@ -85,7 +110,7 @@ func (s *Service) matching(ctx command.Context, mode Mode, request []byte) ([]by
 		}
 		firstAttack = values[0]
 	}
-	candidates, e := s.source.Candidates(CandidateQuery{Mode: mode, Season: season.ID, FirstAttack: firstAttack, At: uint64(s.now().UnixMilli()), Attacker: cloneSnapshot(own), Exclude: append([]string(nil), m.Recent...), Limit: int(count)})
+	candidates, e := s.source.Candidates(CandidateQuery{Mode: mode, Season: season.ID, FirstAttack: firstAttack, At: uint64(s.now().UnixMilli()), Attacker: cloneSnapshot(own), Exclude: append([]string(nil), recent...), Limit: int(count)})
 	if e != nil {
 		return nil, e
 	}
@@ -133,24 +158,7 @@ func (s *Service) matching(ctx command.Context, mode Mode, request []byte) ([]by
 			c.Selected = accepted[0].Profile.OwnerIndex
 		}
 	}
-	if e = s.spendTickets(ctx, mode, season.ID, "pvp:challenge:"+c.ID, multiplier); e != nil {
-		return nil, e
-	}
-	if mode == Mirror {
-		c.MatchReply = mirrorMatching(c)
-	} else {
-		c.MatchReply = colosseumMatching(c, direct)
-	}
-	if s.preparation != nil {
-		if err := s.preparation(ctx, mode, c.ID, cloneSnapshot(c.Attacker), append([]byte(nil), request...)); err != nil {
-			return nil, err
-		}
-	}
-	m.Active = c
-	if e = s.save(ctx); e != nil {
-		return nil, e
-	}
-	return append([]byte(nil), c.MatchReply...), nil
+	return c, nil
 }
 
 func (s *Service) start(ctx command.Context, mode Mode, request []byte) ([]byte, error) {
@@ -260,6 +268,47 @@ func (s *Service) finish(ctx command.Context, mode Mode, request []byte) ([]byte
 			seen[index] = true
 		}
 	}
+	settlement, e := s.settleChallenge(ctx, season, c, result, stats, acceptedAt, 0)
+	if e != nil {
+		return nil, e
+	}
+	m.Active = nil
+	if e = s.save(ctx); e != nil {
+		return nil, e
+	}
+	out := wire.AppendVarint(nil, 1, result)
+	if mode == Mirror {
+		items, e := messages(settlement.bundle, 1)
+		if e != nil {
+			return nil, e
+		}
+		out = addMessages(out, 2, items)
+		out = wire.AppendVarint(out, 4, uint64(settlement.delta))
+		out = appendInts(out, 7, settlement.promotionIDs)
+		out = append(out, settlement.extra...)
+	} else {
+		out = wire.AppendVarint(out, 2, uint64(settlement.delta))
+		out = wire.AppendBytes(out, 5, settlement.bundle)
+		rank, e := s.rank(mode, season.ID)
+		if e != nil {
+			return nil, e
+		}
+		out = appendDouble(out, 6, rank.TopPercent)
+	}
+	return out, nil
+}
+
+type challengeSettlement struct {
+	bundle, extra []byte
+	promotionIDs  []uint64
+	delta         int64
+	vp            uint64
+}
+
+func (s *Service) settleChallenge(ctx command.Context, season Season, c *challenge, result uint64, stats *BattleStats, acceptedAt uint64, backgroundVersion int) (challengeSettlement, error) {
+	var settlement challengeSettlement
+	mode := season.Mode
+	m := s.state.Modes[mode]
 	var enemy PublishedSnapshot
 	for _, v := range c.Candidates {
 		if v.Profile.OwnerIndex == c.Selected {
@@ -267,15 +316,15 @@ func (s *Service) finish(ctx command.Context, mode Mode, request []byte) ([]byte
 		}
 	}
 	if enemy.Profile.OwnerIndex == 0 {
-		return nil, fmt.Errorf("pvp: frozen opponent missing")
+		return settlement, fmt.Errorf("pvp: frozen opponent missing")
 	}
 	change, e := s.rules.Policy.Resolve(ScoreInput{Mode: mode, Season: season.ID, AttackerVP: c.Attacker.VP, DefenderVP: enemy.VP, AttackerRank: c.Attacker.Rank, DefenderRank: enemy.Rank, Result: result, Multiplier: c.Multiplier})
 	if e != nil {
-		return nil, e
+		return settlement, e
 	}
 	p, e := s.progress(mode, season.ID)
 	if e != nil {
-		return nil, e
+		return settlement, e
 	}
 	minimum := s.rules.Design.Mirror.MinimumVP
 	if mode == Colosseum {
@@ -298,30 +347,29 @@ func (s *Service) finish(ctx command.Context, mode Mode, request []byte) ([]byte
 	if mode == Mirror {
 		promotion, ids, e := s.promotionRewards(ctx, season.ID, p.VP, c.Attacker.Rank)
 		if e != nil {
-			return nil, e
+			return settlement, e
 		}
 		change.Rewards = append(change.Rewards, promotion...)
 		onceIDs = ids
 	}
 	bundle, e := s.grant(ctx, "pvp:result:"+c.ID, change.Rewards)
 	if e != nil {
-		return nil, e
+		return settlement, e
 	}
-	settled := BattleSettled{Seeds: append([]uint64(nil), c.Seeds...), Version: 1, ChallengeID: c.ID, BattleIndex: c.BattleIndex, Mode: mode, Season: season.ID, Attacker: c.Attacker, Defender: enemy, Result: result, Multiplier: c.Multiplier, Seed: c.Seed, FirstAttack: c.FirstAttack, Timestamp: acceptedAt, AttackerChange: change.Attacker, DefenderChange: change.Defender, Stats: stats}
+	settled := BattleSettled{Seeds: append([]uint64(nil), c.Seeds...), Version: 1, ChallengeID: c.ID, BattleIndex: c.BattleIndex, Mode: mode, Season: season.ID, Attacker: c.Attacker, Defender: enemy, Result: result, Multiplier: c.Multiplier, Seed: c.Seed, FirstAttack: c.FirstAttack, Timestamp: acceptedAt, AttackerChange: change.Attacker, DefenderChange: change.Defender, Stats: stats, BackgroundVersion: backgroundVersion}
 	raw, e := json.Marshal(settled)
 	if e != nil {
-		return nil, e
+		return settlement, e
 	}
 	if e = ctx.State.PutEntry("pvp", "battles", strconv.FormatUint(c.BattleIndex, 10), raw); e != nil {
-		return nil, e
+		return settlement, e
 	}
 	if e = publish(ctx, "pvp:result:"+c.ID, "pvp.battle.settled", settled); e != nil {
-		return nil, e
+		return settlement, e
 	}
 	m.ResultOrder++
 	m.Pending["pvp:result:"+c.ID] = pendingResult{Season: season.ID, BattleIndex: c.BattleIndex, Order: m.ResultOrder, Delta: change.Attacker, Result: result}
 	m.Progress[strconv.FormatUint(season.ID, 10)] = p
-	m.Active = nil
 	m.Recent = append([]string{enemy.Profile.OwnerID}, m.Recent...)
 	limit := s.rules.Design.Mirror.MatchExclude
 	if mode == Colosseum {
@@ -330,37 +378,15 @@ func (s *Service) finish(ctx command.Context, mode Mode, request []byte) ([]byte
 	if uint64(len(m.Recent)) > limit {
 		m.Recent = m.Recent[:limit]
 	}
-	if e = s.save(ctx); e != nil {
-		return nil, e
-	}
-	out := wire.AppendVarint(nil, 1, result)
-	if mode == Mirror {
-		items, e := messages(bundle, 1)
-		if e != nil {
-			return nil, e
-		}
-		out = addMessages(out, 2, items)
-		out = wire.AppendVarint(out, 4, uint64(change.Attacker))
-		out = appendInts(out, 7, onceIDs)
-	} else {
-		out = wire.AppendVarint(out, 2, uint64(change.Attacker))
-		out = wire.AppendBytes(out, 5, bundle)
-		rank, e := s.rank(mode, season.ID)
-		if e != nil {
-			return nil, e
-		}
-		out = appendDouble(out, 6, rank.TopPercent)
-	}
+	settlement = challengeSettlement{bundle: bundle, promotionIDs: onceIDs, delta: change.Attacker, vp: p.VP}
 	if s.completion != nil {
 		extra, err := s.completion(ctx, mode, c.ID, result == 1, c.Attacker.Deck())
 		if err != nil {
-			return nil, err
+			return settlement, err
 		}
-		if mode == Mirror {
-			out = append(out, extra...)
-		}
+		settlement.extra = extra
 	}
-	return out, nil
+	return settlement, nil
 }
 
 func (s *Service) claim(ctx command.Context, mode Mode) ([]byte, error) {

@@ -1,5 +1,75 @@
 # 更新日志
 
+## client 2.40.16+client.0.2.20 · 2026-12-10
+
+> type: update
+
+### en_us: New launcher and background battles
+
+- Update the game and plugins for 2.40.16, with a redesigned launcher and an integrated news panel.
+- Start background battles from the auto-battle settings in Mirror War and Golden Colosseum. Progress resumes after signing in again, and cancellation synchronizes tickets and rewards from completed battles.
+
+### zh_cn: 新版启动器与后台战斗
+
+- 游戏客户端和插件适配 2.40.16，启用新版启动器界面，并在启动器内展示更新公告。
+- 镜中之战和黄金竞技场可在自动战斗设置中开启后台战斗。重新登录可查看进度，取消时会同步已完成场次的票券与奖励。
+
+### zh_tw: 新版啟動器與背景戰鬥
+
+- 遊戲用戶端與插件支援 2.40.16，啟用新版啟動器介面，並在啟動器內顯示更新公告。
+- 鏡中之戰與黃金競技場可在自動戰鬥設定中開啟背景戰鬥。重新登入可查看進度，取消時會同步已完成場次的票券與獎勵。
+
+### ja_jp: 新しいランチャーとバックグラウンド戦闘
+
+- ゲームクライアントとプラグインが 2.40.16 に対応しました。ランチャーの画面を刷新し、お知らせを表示します。
+- 鏡戦争と黄金の闘技場では自動戦闘設定からバックグラウンド戦闘を開始できます。再ログイン後も進行状況を確認でき、キャンセル時には完了した戦闘のチケットと報酬が反映されます。
+
+### ko_kr: 새 런처와 백그라운드 전투
+
+- 게임 클라이언트와 플러그인이 2.40.16을 지원합니다. 새 런처 화면에서 업데이트 공지를 확인할 수 있습니다.
+- 거울전쟁과 황금 투기장의 자동 전투 설정에서 백그라운드 전투를 시작할 수 있습니다. 다시 로그인하면 진행 상황을 확인할 수 있으며, 취소하면 완료된 전투의 티켓과 보상이 반영됩니다.
+
+## server 2.40.16+server.0.2.7 · 2026-12-10
+
+> type: update
+> migration: irreversible
+> backup: yes
+
+### en_us: Background PvP and 2.40.16 gameplay
+
+- Update GameData and event schedules for 2.40.16. Back up and migrate 2.38.11 player saves before starting the new server.
+- Run Mirror War and Golden Colosseum background battles on the server. Queued battles survive a restart, and completed battles record ticket use, ratings and rewards. Background records show the result and formations.
+- Support guaranteed costume draws for a selected element, selectable equipment draws, daily challenge progress and multi-slot hunt dispatch.
+- Update farm action battles and support delivery for selectable shop packages.
+
+### zh_cn: 后台竞技场与 2.40.16 玩法适配
+
+- 更新 2.40.16 的 GameData 和活动排期。启动新版服务前须备份并迁移 2.38.11 玩家存档。
+- 支持镜中之战和黄金竞技场后台战斗。任务在服务端重启后可续跑，逐场结算票券、积分与奖励，战绩可查看结果和阵容。
+- 支持属性必得服装抽取、装备自选抽取、每日挑战进度及多槽位狩猎派遣。
+- 更新农场动作战斗，支持商店自选礼包发放。
+
+### zh_tw: 背景競技場與 2.40.16 玩法支援
+
+- 更新 2.40.16 的 GameData 和活動排程。啟動新版伺服器前須備份並遷移 2.38.11 玩家存檔。
+- 支援鏡中之戰和黃金競技場背景戰鬥。伺服器重啟後可繼續任務，逐場結算票券、積分及獎勵，戰績可查看結果和陣容。
+- 支援指定屬性必得服裝抽取、自選裝備抽取、每日挑戰進度及多欄位狩獵派遣。
+- 更新農場動作戰鬥，支援商店自選禮包發放。
+
+### ja_jp: バックグラウンド PvP と 2.40.16 への対応
+
+- 2.40.16 のゲームデータとイベント日程に更新しました。新しいサーバーを起動する前に、2.38.11 のプレイヤーデータをバックアップして移行してください。
+- 鏡戦争と黄金の闘技場のバックグラウンド戦闘に対応しました。サーバーの再起動後も続行でき、戦闘ごとにチケット、ポイント、報酬が反映されます。履歴では結果と編成を確認できます。
+- 属性指定のコスチューム確定ガチャ、装備選択ガチャ、デイリーチャレンジの進捗、複数枠の狩猟派遣に対応しました。
+- 農場のアクションバトルを更新し、ショップの選択式パックの配布に対応しました。
+
+### ko_kr: 백그라운드 PvP 및 2.40.16 콘텐츠
+
+- 2.40.16의 게임 데이터와 이벤트 일정을 갱신했습니다. 새 서버를 시작하기 전에 2.38.11 플레이어 저장 데이터를 백업하고 이전해야 합니다.
+- 거울전쟁과 황금 투기장의 백그라운드 전투를 지원합니다. 서버 재시작 후에도 이어지며, 완료한 전투마다 티켓, 점수와 보상이 반영됩니다. 전투 기록에서 결과와 편성을 확인할 수 있습니다.
+- 속성 선택 코스튬 확정 뽑기, 장비 선택 뽑기, 일일 도전 진행도와 여러 슬롯의 사냥 파견을 지원합니다.
+- 농장 액션 전투를 갱신하고 상점의 선택형 패키지 지급을 지원합니다.
+
 ## client 2.38.11+client.0.2.19 · 2026-11-12
 
 > type: update

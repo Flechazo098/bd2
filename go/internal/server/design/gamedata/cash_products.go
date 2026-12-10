@@ -29,10 +29,11 @@ type CashPackageDesign struct {
 	Sequential                                                                                        bool
 }
 type CashCatalog struct {
-	Products   []CashProductDesign
-	Shops      []CashShopDesign
-	Packages   []CashPackageDesign
-	EventShops []EventShopDesign
+	Products       []CashProductDesign
+	Shops          []CashShopDesign
+	Packages       []CashPackageDesign
+	EventShops     []EventShopDesign
+	CustomPackages []CustomPackageSlot
 }
 
 func LoadCashCatalog(root, version string) (*CashCatalog, error) {
@@ -139,6 +140,10 @@ func loadCashCatalog(db *sql.DB) (*CashCatalog, error) {
 		c.EventShops = append(c.EventShops, EventShopDesign{v[0], v[1]})
 		return nil
 	}); err != nil {
+		return nil, err
+	}
+	c.CustomPackages, err = loadCustomPackageSlots(db)
+	if err != nil {
 		return nil, err
 	}
 	return c, nil

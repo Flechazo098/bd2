@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"bd2server/internal/server/domain/battle/pvp"
 	"bd2server/internal/server/domain/command"
 	"bd2server/internal/server/domain/ranking"
 	"bd2server/internal/server/domain/world"
@@ -40,6 +41,31 @@ func executePlayerSystem(ctx context.Context, registry *playerRegistry, account 
 
 func (instance *playerInstance) executeSystem(ctx command.Context, tx *accountstate.CommandStore, request *player.SystemRequest) ([]byte, error) {
 	p := instance.assembly
+	if p.pvpService == nil && (request.Kind == player.PrepareBackgroundBattle || request.Kind == player.CompleteBackgroundBattle) {
+		return nil, errors.New("background PvP service is unavailable")
+	}
+	if request.Kind == player.PrepareBackgroundBattle {
+		var ref pvp.BackgroundRef
+		if err := json.Unmarshal(request.Body, &ref); err != nil {
+			return nil, err
+		}
+		work, err := p.pvpService.PrepareBackground(ctx, ref)
+		if err != nil || work.BattleIndex == 0 {
+			return nil, err
+		}
+		return json.Marshal(work)
+	}
+	if request.Kind == player.CompleteBackgroundBattle {
+		var result pvp.BackgroundResult
+		if err := json.Unmarshal(request.Body, &result); err != nil {
+			return nil, err
+		}
+		more, err := p.pvpService.CompleteBackground(ctx, result)
+		if err != nil || !more {
+			return nil, err
+		}
+		return []byte{1}, nil
+	}
 	if request.Kind == player.ReadSpineRecording {
 		var input spineRecordingDownload
 		if err := json.Unmarshal(request.Body, &input); err != nil {

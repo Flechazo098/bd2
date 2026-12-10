@@ -14,7 +14,7 @@ import (
 )
 
 // This deliberately small economy is a gameplay scenario, independent of the
-// installed IDs/prices. Field numbers come from the extracted 2.36.7 Proto;
+// installed IDs/prices. Field numbers come from the extracted 2.40.16 Proto;
 // worker quantity/cycle and the settlement cap come from PackInfoLife.cs and
 // LifePacket.CanSettlementHelperReward. No production encoder is used here.
 func proto(values ...uint64) []byte {
@@ -60,7 +60,7 @@ func catalog(t *testing.T) *gamedata.LifeCatalog {
 		"LifeDefaultTable":            {proto(21, 0, 4, 5, 18, 2, 19, 7, 20, 10, 26, 25)},
 		"LifeWorldTable":              {proto(4, 91, 1, 1), proto(4, 92, 1, 1)},
 		"LifeDefaultObjectGroupTable": {proto(3, 1, 8, 91, 1, 1, 2, 301, 4, 3, 5, 2, 6, 3), proto(3, 2, 8, 92, 1, 1, 2, 301, 4, 3, 5, 2, 6, 3)},
-		"LifeObjectGroupTable":        {proto(5, 301, 12, 3, 7, 1), proto(5, 302, 12, 3, 7, 1, 9, 1), proto(5, 303, 12, 3, 7, 1, 9, 1)},
+		"LifeObjectGroupTable":        {proto(6, 301, 13, 3, 8, 1), proto(6, 302, 13, 3, 8, 1, 10, 1), proto(6, 303, 13, 3, 8, 1, 10, 1)},
 		"LifeBuildingObjectTable":     {proto(4, 301, 2, 1, 3, 30, 5, 1, 7, 1), proto(4, 302, 2, 102, 11, 5, 8, 3, 9, 501, 10, 66), proto(4, 303, 2, 101, 11, 5, 8, 2, 9, 501, 10, 66)},
 		"LifeGatheringObjectTable":    {proto(4, 301, 6, 1, 10, 1, 1, 3, 2, 1, 3, 100, 8, 2, 9, 10)},
 		"LifeItemTable":               {proto(5, 501, 10, 10, 3, 1, 8, 1000)},

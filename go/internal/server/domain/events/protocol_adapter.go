@@ -495,7 +495,21 @@ func (e *Economy) consumeAndGrant(ctx command.Context, identity string, consumed
 	return bundle, nil
 }
 
-func (e *Economy) OpenBox(ctx command.Context, identity string, box assets.Item) ([]byte, error) {
+func (e *Economy) OpenBox(ctx command.Context, identity string, box assets.Item, selection uint64) ([]byte, error) {
+	if graph, ok := e.graph.(interface {
+		BoxSelection(uint64, uint64, uint64) ([]gamedata.BattleReward, bool, error)
+	}); ok {
+		rewards, selected, err := graph.BoxSelection(box.ID, box.Count, selection)
+		if err != nil {
+			return nil, err
+		}
+		if selected {
+			return e.consumeAndGrant(ctx, identity, []assets.Item{box}, rewards, nil, false)
+		}
+	}
+	if selection != 0 {
+		return nil, fmt.Errorf("events: random box does not support reward selection")
+	}
 	return e.consumeAndGrant(ctx, identity, []assets.Item{box}, []gamedata.BattleReward{{Type: 9, ID: box.ID, Count: box.Count}}, nil, true)
 }
 
@@ -512,7 +526,8 @@ func (s *BoxService) Handle(ctx command.Context, path string, req []byte) (int, 
 	seq, _, e := wire.Varint(req, 1)
 	index, _, e2 := wire.Varint(req, 2)
 	count, _, e3 := wire.Varint(req, 3)
-	if e != nil || e2 != nil || e3 != nil || seq == 0 || index == 0 || count == 0 || count > 1000 || seq > math.MaxInt32 || index > math.MaxInt64 {
+	selection, _, e4 := wire.Varint(req, 4)
+	if e != nil || e2 != nil || e3 != nil || e4 != nil || selection > math.MaxInt32 || seq == 0 || index == 0 || count == 0 || count > 1000 || seq > math.MaxInt32 || index > math.MaxInt64 {
 		return 143, nil, true, fmt.Errorf("events: invalid box request")
 	}
 	key := commandSession + ":" + strconv.FormatUint(seq, 10)
@@ -543,7 +558,7 @@ func (s *BoxService) Handle(ctx command.Context, path string, req []byte) (int, 
 		return 143, nil, true, fmt.Errorf("events: box unavailable")
 	}
 	box.Count = count
-	bundle, e := s.economy.OpenBox(ctx, "usebox:"+key, box)
+	bundle, e := s.economy.OpenBox(ctx, "usebox:"+key, box, selection)
 	if e != nil {
 		return 143, nil, true, e
 	}

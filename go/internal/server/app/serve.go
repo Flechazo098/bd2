@@ -16,6 +16,7 @@ import (
 	"bd2server/internal/server/platform/lifecycle"
 	"bd2server/internal/server/platform/textmoderation"
 	"bd2server/internal/server/platform/updates"
+	"bd2server/internal/server/resources/policy"
 	identitystore "bd2server/internal/server/storage/identity"
 	"context"
 	"errors"
@@ -141,7 +142,7 @@ func Serve(args []string) (serveErr error) {
 	if c.compatibility.fingerprint != nil {
 		fingerprintID = c.compatibility.fingerprint.ID
 	}
-	updater := updates.New(updates.Options{FingerprintID: fingerprintID,
+	updater := updates.New(updates.Options{FingerprintID: fingerprintID, MirrorResources: c.publicResources.Mode == resourcepolicy.ModeServer,
 		Config: c.updates, DataDir: c.dataDir, StateDirs: []string{c.stateDirectory, filepath.Join(c.dataDir, "config")},
 		ServerVersion: c.versions.ServerVersion, ServeArgs: c.serveArgs, Board: c.notices, BundledChangelog: c.versions.Resolve("CHANGELOG.md"),
 		GameVersion: c.versions.GameVersion, BundleVersion: c.versions.BundleVersion, GameDataVersion: c.versions.GameDataVersion, CurrentSchedules: c.scheduleID,

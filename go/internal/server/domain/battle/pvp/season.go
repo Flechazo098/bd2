@@ -28,6 +28,15 @@ func (s *Service) CloseSeason(ctx command.Context, mode Mode, seasonID uint64) e
 		return nil
 	}
 	m := s.state.Modes[mode]
+	job, err := loadBackgroundJob(ctx, mode)
+	if err != nil {
+		return err
+	}
+	if job != nil && job.State == backgroundRunning && job.Season == seasonID {
+		if err := stopBackground(ctx, mode, job, backgroundInterrupted); err != nil {
+			return err
+		}
+	}
 	if m.Active != nil && m.Active.Season == seasonID {
 		m.Active = nil
 	}

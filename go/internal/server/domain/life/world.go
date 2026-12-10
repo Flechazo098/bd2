@@ -200,8 +200,8 @@ func (s *Service) insert(v *snapshot, chunk uint64, o *object) error {
 		v.ActiveCounts[o.ID]++
 	}
 	g := s.design.Row("LifeObjectGroupTable", o.ID)
-	if num(g, 12) == 4 {
-		v.Layers[num(g, 8)]++
+	if num(g, 13) == 4 {
+		v.Layers[num(g, 9)]++
 	}
 	return nil
 }
@@ -212,8 +212,8 @@ func (s *Service) remove(v *snapshot, chunk uint64, o *object) {
 		v.ActiveCounts[o.ID]--
 	}
 	g := s.design.Row("LifeObjectGroupTable", o.ID)
-	if num(g, 12) == 4 {
-		v.Layers[num(g, 8)]--
+	if num(g, 13) == 4 {
+		v.Layers[num(g, 9)]--
 	}
 }
 func (s *Service) selected(v *snapshot, raw []byte) (uint64, *object, error) {
@@ -237,14 +237,20 @@ func (s *Service) place(v *snapshot, raw []byte) ([]byte, error) {
 	}
 	o := parseObject(os[0])
 	g := s.design.Row("LifeObjectGroupTable", o.ID)
-	if g == nil || num(g, 7) == 0 || o.Rotate > 3 {
+	if g == nil || num(g, 8) == 0 || o.Rotate > 3 {
 		return nil, fmt.Errorf("%w: object %d is not placeable (rotate %d)", ErrInvalid, o.ID, o.Rotate)
 	}
-	if group, level := num(g, 14), num(g, 13); group > 0 && (group > 3 || v.Growth[(group-1)*2] < level) {
+	if num(g, 14) == 101 {
+		stage := v.Action.Stages[num(g, 15)]
+		if stage == nil || !stage.Claimed {
+			return nil, fmt.Errorf("%w: object %d requires life action stage %d", ErrInvalid, o.ID, num(g, 15))
+		}
+	}
+	if group, level := num(g, 14), num(g, 15); group > 0 && group != 101 && (group > 3 || v.Growth[(group-1)*2] < level) {
 		return nil, fmt.Errorf("%w: object %d needs growth %d level %d", ErrInvalid, o.ID, group, level)
 	}
-	typ := num(g, 12)
-	limit := num(g, 9)
+	typ := num(g, 13)
+	limit := num(g, 10)
 	if limit > 0 && v.Counts[o.ID] >= limit {
 		return nil, fmt.Errorf("%w: object %d already placed %d of %d", ErrInvalid, o.ID, v.Counts[o.ID], limit)
 	}
@@ -275,7 +281,7 @@ func (s *Service) place(v *snapshot, raw []byte) ([]byte, error) {
 			return nil, fmt.Errorf("%w: decoration %d has no LifeDecoObjectTable row", ErrInvalid, o.ID)
 		}
 		required, err = costs(d, 5, 4, 3, 1)
-		layer := num(g, 8)
+		layer := num(g, 9)
 		ld := s.design.Row("LifeChunkExpandTable", uint64(len(v.Chunks)))
 		field := map[uint64]int{1: 3, 2: 2, 3: 1}[layer]
 		if field == 0 {
@@ -323,8 +329,8 @@ func (s *Service) unplace(v *snapshot, raw []byte, removeMinimum bool) ([]byte, 
 		return nil, err
 	}
 	g := s.design.Row("LifeObjectGroupTable", o.ID)
-	if num(g, 7) == 0 || !removeMinimum && v.Counts[o.ID] <= num(g, 10) {
-		return nil, fmt.Errorf("%w: object %d cannot be removed (editable=%d, placed %d, minimum %d)", ErrInvalid, o.ID, num(g, 7), v.Counts[o.ID], num(g, 10))
+	if num(g, 8) == 0 || !removeMinimum && v.Counts[o.ID] <= num(g, 11) {
+		return nil, fmt.Errorf("%w: object %d cannot be removed (editable=%d, placed %d, minimum %d)", ErrInvalid, o.ID, num(g, 8), v.Counts[o.ID], num(g, 11))
 	}
 	bundle, err := s.grant(v, o.Refund)
 	if err != nil {
@@ -361,7 +367,7 @@ func (s *Service) move(v *snapshot, moves [][]byte) error {
 		if err != nil {
 			return err
 		}
-		if num(s.design.Row("LifeObjectGroupTable", o.ID), 7) == 0 {
+		if num(s.design.Row("LifeObjectGroupTable", o.ID), 8) == 0 {
 			return fmt.Errorf("%w: object %d is not movable", ErrInvalid, o.ID)
 		}
 		os := messages(after, 2)

@@ -82,7 +82,7 @@ func loadCashEntitlementDesign(db *sql.DB) (*CashEntitlementDesign, error) {
 				return nil, fmt.Errorf("gamedata: non-contiguous cash attendance %d", ticket)
 			}
 		}
-		if d.TicketTypes[ticket] != 2 && d.TicketTypes[ticket] != 3 {
+		if d.TicketTypes[ticket] != 2 && d.TicketTypes[ticket] != 3 && d.TicketTypes[ticket] != 7 {
 			return nil, fmt.Errorf("gamedata: missing cash attendance ticket %d", ticket)
 		}
 		d.Attendance[ticket] = rows

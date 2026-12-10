@@ -106,18 +106,19 @@ type state struct {
 	MirrorPresetSlots [2]uint64
 }
 type Service struct {
-	preparation func(command.Context, Mode, string, PublishedSnapshot, []byte) error
-	completion  func(command.Context, Mode, string, bool, [][]byte) ([]byte, error)
-	balance     BalanceFunc
-	readProfile ProfileFunc
-	rules       *Rules
-	profile     Profile
-	source      Source
-	builder     SnapshotBuilder
-	spend       SpendFunc
-	grant       GrantFunc
-	state       state
-	now         func() time.Time
+	enqueueBackground func(command.Context, BackgroundRef) error
+	preparation       func(command.Context, Mode, string, PublishedSnapshot, []byte) error
+	completion        func(command.Context, Mode, string, bool, [][]byte) ([]byte, error)
+	balance           BalanceFunc
+	readProfile       ProfileFunc
+	rules             *Rules
+	profile           Profile
+	source            Source
+	builder           SnapshotBuilder
+	spend             SpendFunc
+	grant             GrantFunc
+	state             state
+	now               func() time.Time
 }
 
 func Open(ctx command.Context, rules *Rules, profile Profile, source Source, builder SnapshotBuilder, spend SpendFunc, grant GrantFunc) (*Service, error) {

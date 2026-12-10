@@ -54,6 +54,7 @@ func (p *playerAssembly) session(ctx command.Context) error {
 		return fmt.Errorf("restore recorded achievement history: %w", err)
 	}
 	p.handlers = []session.Handler{
+		dailyChallengeHandler{player: p},
 		p.lifeService,
 		p.cafeteriaService,
 		p.datingService,

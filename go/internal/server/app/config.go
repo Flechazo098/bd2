@@ -187,7 +187,7 @@ func loadConfiguration(args []string) (result *configuration, loadErr error) {
 	if err != nil {
 		return nil, err
 	}
-	if compatibility.fingerprint != nil && compatibility.fingerprint.RequireGameUpdate && compatibility.fingerprint.Game != nil {
+	if resources.Mode == resourcepolicy.ModeServer && compatibility.fingerprint != nil && compatibility.fingerprint.RequireGameUpdate && compatibility.fingerprint.Game != nil {
 		g := compatibility.fingerprint.Game
 		root := updates.ResourceDirectory(*dataDir, *g)
 		if _, ready := resourcefetch.Prepared(root, *g); !ready {

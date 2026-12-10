@@ -138,7 +138,7 @@ func (s *Service) voteHandle(ctx command.Context, path string, b []byte, identit
 		var rewards []gamedata.Reward
 		var newIDs []uint64
 		for _, rr := range s.design.Tables["VotingCountRewardTable"] {
-			if rr.V(1) == r.V(11) && rr.V(6) <= total+count && !s.state.VoteRewards[key(v.UID, rr.V(2))] {
+			if rr.V(1) == r.V(11) && rr.V(7) <= total+count && !s.state.VoteRewards[key(v.UID, rr.V(2))] {
 				rewards = append(rewards, rr.Rewards...)
 				newIDs = append(newIDs, rr.V(2))
 			}

@@ -45,7 +45,7 @@ func loadContentOpeningDesign(db *sql.DB) (*ContentOpeningDesign, error) {
 		if err == nil {
 			typ, err = friendshipScalar(raw, 8)
 		}
-		if err != nil || id == 0 || protoID != id || typ < 1 || typ > 6 {
+		if err != nil || id == 0 || protoID != id || typ < 1 || typ > 7 {
 			err = fmt.Errorf("gamedata: invalid content ticket %d", id)
 			break
 		}

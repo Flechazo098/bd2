@@ -40,6 +40,7 @@ type Options struct {
 	BundleVersion     string
 	GameDataVersion   string
 	CurrentSchedules  string
+	MirrorResources   bool
 	ValidateSchedules func(string) error
 	// ServeArgs are the running serve flags, reused to preflight a staged package.
 	ServeArgs []string
@@ -357,7 +358,7 @@ func (s *Service) prepareFiles(ctx context.Context, available *Available) (strin
 	} else {
 		staged, err = stage(ctx, s.options.Client, available, s.options.DataDir)
 	}
-	if err == nil && available.Fingerprint != nil && available.Fingerprint.RequireGameUpdate && available.Fingerprint.Game != nil {
+	if err == nil && s.options.MirrorResources && available.Fingerprint != nil && available.Fingerprint.RequireGameUpdate && available.Fingerprint.Game != nil {
 		g := available.Fingerprint.Game
 		_, err = resourcefetch.Fetch(ctx, resourcefetch.Options{OutputRoot: ResourceDirectory(s.options.DataDir, *g), Client: s.options.Client, Pinned: g})
 	}

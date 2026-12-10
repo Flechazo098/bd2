@@ -11,7 +11,7 @@ import (
 // is ignored and placing it spends the three listed items.
 func TestBuildingCostIgnoresCountsPastTheTypeList(t *testing.T) {
 	g := scenario(t)
-	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(5, 304, 12, 3, 7, 1)
+	g.d.Tables["LifeObjectGroupTable"][[3]uint64{304}] = proto(6, 304, 13, 3, 8, 1)
 	g.d.Tables["LifeBuildingObjectTable"][[3]uint64{304}] = append(proto(4, 304, 11, 5, 8, 3), wire.AppendVarint(proto(9, 501, 10, 66), 8, 0)...)
 	g.call("/LifeWorldChoice", proto(2, 91))
 	g.fund("farmland", 0, 8)

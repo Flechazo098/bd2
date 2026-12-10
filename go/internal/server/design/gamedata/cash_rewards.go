@@ -42,13 +42,16 @@ type CashDelivery struct {
 }
 
 func (c *CashRewardResolver) ResolveGranted(rewards []BattleReward) ([]BattleReward, error) {
-	plan, err := c.resolve(rewards, false)
+	plan, err := c.resolve(rewards, false, true)
 	return plan.Direct, err
 }
 func (c *CashRewardResolver) ResolveDelivery(rewards []BattleReward) (CashDelivery, error) {
-	return c.resolve(rewards, true)
+	return c.resolve(rewards, true, true)
 }
-func (c *CashRewardResolver) resolve(rewards []BattleReward, delivery bool) (CashDelivery, error) {
+func (c *CashRewardResolver) ResolveSelectedDelivery(rewards []BattleReward) (CashDelivery, error) {
+	return c.resolve(rewards, true, false)
+}
+func (c *CashRewardResolver) resolve(rewards []BattleReward, delivery, forceRoot bool) (CashDelivery, error) {
 	budget := uint64(100000)
 	visiting := map[uint64]bool{}
 	var out CashDelivery
@@ -135,7 +138,7 @@ func (c *CashRewardResolver) resolve(rewards []BattleReward, delivery bool) (Cas
 		return nil
 	}
 	for _, r := range rewards {
-		if err := emit(r, true, 0); err != nil {
+		if err := emit(r, forceRoot, 0); err != nil {
 			return CashDelivery{}, err
 		}
 	}

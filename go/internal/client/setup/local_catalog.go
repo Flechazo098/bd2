@@ -30,12 +30,25 @@ func InstallLocalCatalog(gameDir, localRoot, bundleVersion string) error {
 	if err != nil {
 		return err
 	}
-	release := filepath.Join(filepath.Clean(localRoot), "ServerData", "StandaloneWindows64", "HD", bundleVersion)
-	aa := filepath.Join(installation.Data, "StreamingAssets", "aa")
 	cache, err := addressablesCacheDirectory(installation)
 	if err != nil {
 		return err
 	}
+	return installLocalCatalog(installation, localRoot, bundleVersion, cache)
+}
+
+func InstallCaptureCatalog(gameDir, localRoot, bundleVersion string) error {
+	installation, err := clientlayout.Resolve(gameDir)
+	if err != nil {
+		return err
+	}
+	cache := filepath.Join(installation.Root, "IsolatedUserData", "com.unity.addressables")
+	return installLocalCatalog(installation, localRoot, bundleVersion, cache)
+}
+
+func installLocalCatalog(installation clientlayout.Installation, localRoot, bundleVersion, cache string) error {
+	release := filepath.Join(filepath.Clean(localRoot), "ServerData", "StandaloneWindows64", "HD", bundleVersion)
+	aa := filepath.Join(installation.Data, "StreamingAssets", "aa")
 	if err := separateCatalogDirectories(release, aa, cache); err != nil {
 		return err
 	}
@@ -121,7 +134,7 @@ func InstallLocalCatalog(gameDir, localRoot, bundleVersion string) error {
 		return err
 	}
 	if installation.Kind == clientlayout.Windows {
-		if err := download.RecordPreparedGame(gameDir, "BrownDust II_Data/StreamingAssets/aa/catalog.json"); err != nil {
+		if err := download.RecordPreparedGame(installation.Root, "BrownDust II_Data/StreamingAssets/aa/catalog.json"); err != nil {
 			return err
 		}
 	}

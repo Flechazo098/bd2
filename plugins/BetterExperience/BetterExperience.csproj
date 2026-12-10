@@ -7,7 +7,7 @@
     <RootNamespace>Bd2BetterExperience</RootNamespace>
     <BD2UsesGameSdk>true</BD2UsesGameSdk>
     <BD2PluginVersionKey>better_experience</BD2PluginVersionKey>
-    <BD2GameVersion>2.38.11</BD2GameVersion>
+    <BD2GameVersion>2.40.16</BD2GameVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/ClientSettings.cs" Link="Shared/ClientSettings.cs" />

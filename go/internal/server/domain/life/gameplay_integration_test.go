@@ -100,6 +100,16 @@ func TestCurrentLifeGatherBuildRecruitSettleAndRelog(t *testing.T) {
 	}
 	call("/LifeUserInfo", nil)
 	call("/LifeWorldChoice", proto(2, worlds[0]))
+	actionInfo := call("/LifeActionInfo", nil)
+	status := nested(t, actionInfo, 5)
+	management := nested(t, actionInfo, 10)
+	characters := repeated(t, management, 3)
+	if len(characters) == 0 || scalar(t, management, 2) == 0 {
+		t.Fatal("current farm action info has no selectable character")
+	}
+	if scalar(t, status, 1) != 0 || scalar(t, status, 2) != 0 || len(repeated(t, actionInfo, 4)) != 0 || len(repeated(t, actionInfo, 11)) != 0 {
+		t.Fatal("new farm action progress must not invent mana, artifacts, or clears")
+	}
 	initial := call("/LifeInfo", nil)
 	var forestPlace, forestObject []byte
 	var chunk uint64
@@ -133,7 +143,7 @@ func TestCurrentLifeGatherBuildRecruitSettleAndRelog(t *testing.T) {
 		var id uint64
 		for key, r := range d.Tables["LifeBuildingObjectTable"] {
 			group := d.Row("LifeObjectGroupTable", key[0])
-			if scalar(t, r, 2) == function && scalar(t, group, 7) != 0 && scalar(t, group, 13) <= 1 && (id == 0 || key[0] < id) {
+			if scalar(t, r, 2) == function && scalar(t, group, 8) != 0 && scalar(t, group, 15) <= 1 && (id == 0 || key[0] < id) {
 				id = key[0]
 			}
 		}

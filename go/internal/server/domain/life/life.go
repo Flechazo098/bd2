@@ -80,7 +80,8 @@ type snapshot struct {
 	Collections       map[uint64]bool
 	ExpansionRefund   []gamedata.Reward
 	// UnlimitedStacks is read from the account's settings on every load.
-	UnlimitedStacks bool `json:"-"`
+	UnlimitedStacks bool         `json:"-"`
+	Action          *actionState `json:"-"`
 }
 type receipt struct {
 	Request, Body []byte
@@ -121,6 +122,9 @@ func (s *Service) load(ctx command.Context) (*snapshot, error) {
 			return nil, fmt.Errorf("life: saved world missing in design")
 		}
 		v.UnlimitedStacks, err = s.unlimitedStacks(ctx)
+		if err == nil {
+			err = loadAction(ctx, &v)
+		}
 		return &v, err
 	}
 	v := &snapshot{Version: 1, Next: 1, Growth: [6]uint64{1, 0, 1, 0, 1, 0}, Chunks: map[uint64]bool{}, Objects: map[uint64]map[string]*object{}, Counts: map[uint64]uint64{}, ActiveCounts: map[uint64]uint64{}, Layers: map[uint64]uint64{}, Items: map[string]item{}, Tools: map[uint64]uint64{}, Citizens: map[uint64]citizen{}, Helpers: map[uint64]helper{}, Candidates: map[uint64][]helper{}, Purchases: map[string]purchase{}, Foods: map[uint64]int64{}, Collections: map[uint64]bool{}}
@@ -130,6 +134,9 @@ func (s *Service) load(ctx command.Context) (*snapshot, error) {
 		}
 	}
 	v.UnlimitedStacks, err = s.unlimitedStacks(ctx)
+	if err == nil {
+		err = loadAction(ctx, v)
+	}
 	return v, err
 }
 
@@ -170,6 +177,13 @@ func save(ctx command.Context, v *snapshot, changes ...stateio.EntryMutation) er
 		return err
 	}
 	changes = append(changes, stateio.EntryMutation{Bucket: "life_state", Key: "core", Payload: raw})
+	if v.Action != nil {
+		actionRaw, err := json.Marshal(v.Action)
+		if err != nil {
+			return err
+		}
+		changes = append(changes, stateio.EntryMutation{Bucket: "life_action", Key: "core", Payload: actionRaw})
+	}
 	return ctx.State.SaveWithEntries("missions", nil, changes)
 }
 func num(raw []byte, n int) uint64 { v, _, _ := wire.Varint(raw, n); return v }
@@ -329,7 +343,7 @@ func (s *Service) info(v *snapshot, full bool) []byte {
 	return b
 }
 
-var routes = map[string]int{"/LifeWorldChoice": 593, "/LifeUserInfo": 594, "/LifeInfo": 595, "/LifeWorldObjectPositionSave": 596, "/LifeWorldObjectGathering": 597, "/LifeShopBuy": 598, "/LifeSeeding": 599, "/LifeToolUpgrade": 600, "/LifeEatFood": 601, "/LifeShopSell": 602, "/LifeShopBuyInfo": 603, "/LifeWorldObjectPlaceSave": 604, "/LifeWorldObjectBuildCompleted": 605, "/LifeCooking": 606, "/LifeCrafting": 607, "/LifeWorldObjectUnplaceSave": 608, "/LifeWorldChunkExpand": 609, "/LifeCitizenRecruit": 610, "/LifeCitizenAvatarSave": 611, "/LifeHelperGacha": 615, "/LifeHelperRecruit": 616, "/LifeHelperFire": 617, "/LifeHelperReName": 618, "/LifeHelperAssign": 619, "/LifeHelperReward": 620, "/LifeHelperReconnect": 628, "/LifeHelperRewardInfo": 629, "/LifeHelperGachaDelete": 630, "/LifeWorldObjectPositionDeltaSave": 634}
+var routes = map[string]int{"/LifeActionInfo": 666, "/LifeWorldChoice": 593, "/LifeUserInfo": 594, "/LifeInfo": 595, "/LifeWorldObjectPositionSave": 596, "/LifeWorldObjectGathering": 597, "/LifeShopBuy": 598, "/LifeSeeding": 599, "/LifeToolUpgrade": 600, "/LifeEatFood": 601, "/LifeShopSell": 602, "/LifeShopBuyInfo": 603, "/LifeWorldObjectPlaceSave": 604, "/LifeWorldObjectBuildCompleted": 605, "/LifeCooking": 606, "/LifeCrafting": 607, "/LifeWorldObjectUnplaceSave": 608, "/LifeWorldChunkExpand": 609, "/LifeCitizenRecruit": 610, "/LifeCitizenAvatarSave": 611, "/LifeHelperGacha": 615, "/LifeHelperRecruit": 616, "/LifeHelperFire": 617, "/LifeHelperReName": 618, "/LifeHelperAssign": 619, "/LifeHelperReward": 620, "/LifeHelperReconnect": 628, "/LifeHelperRewardInfo": 629, "/LifeHelperGachaDelete": 630, "/LifeWorldObjectPositionDeltaSave": 634}
 
 func (s *Service) Handle(ctx command.Context, path string, request []byte) (int, []byte, bool, error) {
 	code, handled := routes[path]
@@ -347,6 +361,13 @@ func (s *Service) Handle(ctx command.Context, path string, request []byte) (int,
 	v, err := s.load(ctx)
 	if err != nil {
 		return fail(err)
+	}
+	if path == "/LifeActionInfo" {
+		if err := s.refresh(v); err != nil {
+			return fail(err)
+		}
+		body, err := s.actionInfoRequest(v, request)
+		return code, body, true, err
 	}
 	if path == "/LifeUserInfo" || path == "/LifeInfo" {
 		if err := s.refresh(v); err != nil {
@@ -387,10 +408,16 @@ func (s *Service) Handle(ctx command.Context, path string, request []byte) (int,
 	if err := s.refresh(v); err != nil {
 		return fail(err)
 	}
-	body, err := s.apply(ctx, v, path, request)
+	var body []byte
+	if _, action := actionRoutes[path]; action {
+		body, err = s.actionApply(v, path, request)
+	} else {
+		body, err = s.apply(ctx, v, path, request)
+	}
 	if err != nil {
 		return fail(err)
 	}
+	body = s.actionFarmEffects(v, path, body)
 	raw, err := json.Marshal(receipt{Request: request, Body: body, Sequence: seq})
 	if err != nil {
 		return fail(err)

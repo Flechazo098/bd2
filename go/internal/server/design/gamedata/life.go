@@ -22,12 +22,18 @@ type LifeCatalog struct {
 
 var lifeKeys = map[string][]int{
 	"LifeDefaultTable": {21}, "LifeWorldTable": {4}, "LifeDefaultObjectGroupTable": {3},
-	"LifeObjectGroupTable": {5}, "LifeBuildingObjectTable": {4}, "LifeCraftingObjectTable": {1},
+	"LifeObjectGroupTable": {6}, "LifeBuildingObjectTable": {4}, "LifeCraftingObjectTable": {1},
 	"LifeDecoObjectTable": {1}, "LifeChunkExpandTable": {4}, "LifeCharGrowthTable": {2, 3},
 	"LifeGatheringObjectTable": {4, 6, 10}, "LifeItemTable": {5}, "LifeToolTable": {5, 7},
 	"LifeCookTable": {1}, "LifeCropSeedTable": {2}, "LifeCropGradeTable": {2},
 	"LifeBuyItemTable": {1, 2}, "LifeSellItemTable": {1, 2}, "LifeBuffTable": {8},
 	"LifeHelperSpeciesTable": {9}, "LifeCollectionTable": {4},
+	"LifeActionBuffTable": {4}, "LifeActionCharTable": {8}, "LifeActionCharSkillGroupTable": {3},
+	"LifeActionDefaultTable": {31}, "LifeActionStageTable": {6}, "LifeActionSpawnTable": {2},
+	"LifeActionDropItemPoolTable": {2, 3}, "LifeActionSkillTable": {3, 4},
+	"LifeActionArtifactTable": {6}, "LifeActionArtifactOptionTable": {3, 5},
+	"LifeActionArtifactGrowthTable": {1, 2}, "LifeActionArtifactSetTable": {4},
+	"LifeActionArtifactCombineTable": {8}, "LifeActionArtifactSplitTable": {1},
 }
 
 func LoadLifeCatalog(root, version string) (*LifeCatalog, error) {

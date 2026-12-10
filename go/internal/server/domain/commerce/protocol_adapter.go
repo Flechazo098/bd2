@@ -136,6 +136,8 @@ func (s *Service) shopInfo() []byte {
 func (s *Service) Handle(ctx command.Context, path string, request []byte) (int, []byte, bool, error) {
 	commandSession := ctx.SessionID
 	switch path {
+	case "/CustomPackageSelectionInfo", "/CustomPackageSelectionSave":
+		return s.customHandle(ctx, path, request)
 	case "/CashShopInfo":
 		if s.shopWindows == nil {
 			return 0, nil, false, nil
@@ -386,7 +388,8 @@ func (s *Service) buy(ctx command.Context, session string, request []byte) (int,
 			}
 		}
 		var rewards []gamedata.Reward
-		if !handled {
+		custom := !handled && len(s.customSlots(l.Key)) > 0
+		if !handled && !custom {
 			if d.RandomBoxID == 0 {
 				return 61, nil, true, fmt.Errorf("commerce: product reward missing")
 			}
@@ -397,7 +400,19 @@ func (s *Service) buy(ctx command.Context, session string, request []byte) (int,
 		}
 		var b []byte
 		var err error
-		if delivery, ok := s.economy.(interface {
+		if custom {
+			selected, selectErr := s.customRewards(ctx, l.Key, l.Count)
+			if selectErr != nil {
+				return 61, nil, true, selectErr
+			}
+			delivery, ok := s.economy.(interface {
+				ApplyCustomPurchase(command.Context, string, []gamedata.Reward, []gamedata.CustomPackageReward) ([]byte, error)
+			})
+			if !ok {
+				return 61, nil, true, fmt.Errorf("commerce: custom package delivery unavailable")
+			}
+			b, err = delivery.ApplyCustomPurchase(ctx, operation, costs, selected)
+		} else if delivery, ok := s.economy.(interface {
 			ApplyPurchase(ctx command.Context, _ string, _ []gamedata.Reward, _ []gamedata.Reward) ([]byte, error)
 		}); ok {
 			b, err = delivery.ApplyPurchase(ctx, operation, costs, rewards)
@@ -804,16 +819,20 @@ func (e *EntitlementEconomy) applyPrepared(ctx command.Context, identity string,
 			// The shared gameplay economy expands AvatarSetTable members and
 			// emits real AvatarItem/AvatarMotion/AvatarChar ownership.
 			regular = append(regular, gamedata.Reward(r))
-		case r.Type == 19 && e.design.TicketTypes[r.ID] == 2:
+		case r.Type == 19 && (e.design.TicketTypes[r.ID] == 2 || e.design.TicketTypes[r.ID] == 7):
 			if len(e.design.Attendance[r.ID]) == 0 {
 				return nil, fmt.Errorf("commerce: subscription reward schedule missing")
 			}
 			now := e.now().UnixMilli()
 			expiry := max(int64(e.items.ContentTicketExpiry(r.ID)), now)
-			if r.Count > uint64((math.MaxInt64-expiry)/(30*86400000)) {
+			days := int64(30)
+			if e.design.TicketTypes[r.ID] == 7 {
+				days = int64(len(e.design.Attendance[r.ID]))
+			}
+			if days > math.MaxInt64/86400000 || r.Count > uint64((math.MaxInt64-expiry)/(days*86400000)) {
 				return nil, fmt.Errorf("commerce: subscription expiry overflow")
 			}
-			expiry += int64(r.Count) * 30 * 86400000
+			expiry += int64(r.Count) * days * 86400000
 			special = append(special, assets.Item{Type: 19, ID: r.ID, Count: r.Count, ExpiryTime: uint64(expiry), TimeValue: uint64(e.now().UnixMilli())})
 			key := strconv.FormatUint(r.ID, 10)
 			sub := s.Subscriptions[key]
@@ -927,7 +946,7 @@ func (e *EntitlementEconomy) MergeAttendance(ctx command.Context, response []byt
 	for _, key := range keys {
 		sub := s.Subscriptions[key]
 		ticket, _ := strconv.ParseUint(key, 10, 64)
-		if sub.Expiry != 0 {
+		if sub.Expiry != 0 && e.design.TicketTypes[ticket] != 7 {
 			b := wire.AppendVarint(nil, 1, ticket)
 			b = wire.AppendVarint(b, 2, uint64(sub.Start))
 			b = wire.AppendVarint(b, 3, uint64(sub.Expiry))
@@ -943,11 +962,15 @@ func (e *EntitlementEconomy) MergeAttendance(ctx command.Context, response []byt
 			entry = wire.AppendBytes(entry, 2, rewards)
 			out = wire.AppendBytes(out, 7, entry)
 		} else {
+			field := 4
+			if e.design.TicketTypes[ticket] == 7 {
+				field = 8
+			}
 			for i := uint64(1); i <= sub.Claimed; i++ {
 				b := wire.AppendVarint(nil, 1, ticket)
 				b = wire.AppendVarint(b, 2, i)
 				b = wire.AppendVarint(b, 3, 1)
-				out = wire.AppendBytes(out, 4, b)
+				out = wire.AppendBytes(out, field, b)
 			}
 		}
 	}
@@ -988,6 +1011,10 @@ func (e *EntitlementEconomy) ApplyPurchase(ctx command.Context, identity string,
 	if err != nil {
 		return nil, err
 	}
+	return e.applyPurchaseDelivery(ctx, identity, costs, plan, digest[:])
+}
+
+func (e *EntitlementEconomy) applyPurchaseDelivery(ctx command.Context, identity string, costs []gamedata.Reward, plan gamedata.CashDelivery, digest []byte) ([]byte, error) {
 	direct := make([]gamedata.Reward, len(plan.Direct))
 	for i, r := range plan.Direct {
 		direct[i] = gamedata.Reward(r)
@@ -1009,11 +1036,11 @@ func (e *EntitlementEconomy) ApplyPurchase(ctx command.Context, identity string,
 			return nil, err
 		}
 	}
-	state, err = e.load(ctx)
+	state, err := e.load(ctx)
 	if err != nil {
 		return nil, err
 	}
-	state.Receipts[key] = entitlementReceipt{Definition: digest[:], Bundle: append([]byte(nil), bundle...)}
+	state.Receipts[identity+":delivery"] = entitlementReceipt{Definition: digest, Bundle: append([]byte(nil), bundle...)}
 	if err = e.save(ctx, state); err != nil {
 		return nil, err
 	}

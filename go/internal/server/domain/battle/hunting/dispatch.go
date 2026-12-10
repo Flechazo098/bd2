@@ -3,6 +3,8 @@ package hunting
 import (
 	"bd2server/internal/server/design/gamedata"
 	"bd2server/internal/server/domain/command"
+	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -19,6 +21,28 @@ type dispatchState struct {
 	Version  string                     `json:"version"`
 	Jobs     map[string]dispatchJob     `json:"jobs"`
 	Receipts map[string]dispatchReceipt `json:"receipts"`
+}
+
+func (s *Service) validateDispatchStart(ctx command.Context, d *gamedata.DispatchDesign, ds dispatchState) error {
+	for _, active := range ds.Jobs {
+		design, err := s.dispatchLoad(active.Group, active.ID)
+		if err != nil {
+			return err
+		}
+		if design.TypeGroup == d.TypeGroup {
+			return fmt.Errorf("hunting: dispatch category already running")
+		}
+	}
+	if d.TypeGroup != 0 {
+		if s.dispatchEligibility == nil || s.dispatchCosts == nil || s.dispatchExchange == nil || s.dispatchBonus == nil {
+			return fmt.Errorf("hunting: SkyWay dispatch runtime missing")
+		}
+		return s.dispatchEligibility(ctx, d)
+	}
+	if s.state.Packs[strconv.FormatUint(d.Pack, 10)].Highest < d.GroundID {
+		return fmt.Errorf("hunting: dispatch requires cleared difficulty")
+	}
+	return nil
 }
 
 func (s *Service) AttachDispatchEligibility(check func(command.Context, *gamedata.DispatchDesign) error) {

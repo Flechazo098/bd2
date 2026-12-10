@@ -313,8 +313,8 @@ func (s *Service) Handle(ctx command.Context, path string, req []byte) (int, []b
 }
 
 func (s *Service) handleDispatch(ctx command.Context, path string, req []byte, session string) (int, []byte, bool, error) {
-	code := map[string]int{"/HuntDispatchInfo": 189, "/HuntDispatchStart": 190, "/HuntDispatchEnd": 191, "/HuntDispatchRewardPreview": 194, "/HuntDispatch": 0}[path]
-	if path != "/HuntDispatchInfo" && path != "/HuntDispatchStart" && path != "/HuntDispatchEnd" && path != "/HuntDispatchRewardPreview" && path != "/HuntDispatch" {
+	code, handled := map[string]int{"/HuntDispatchInfo": 189, "/HuntDispatchStart": 190, "/HuntDispatchEnd": 191, "/HuntDispatchRewardPreview": 194, "/HuntDispatch": 0, "/HuntDispatchMulti": 683}[path]
+	if !handled {
 		return 0, nil, false, nil
 	}
 
@@ -389,6 +389,18 @@ func (s *Service) handleDispatch(ctx command.Context, path string, req []byte, s
 			return code, nil, true, fmt.Errorf("hunting: sequence reused with different dispatch request")
 		}
 		return r.Code, r.Response, true, nil
+	}
+	if path == "/HuntDispatchMulti" {
+		out, err := s.dispatchMulti(ctx, req, key, ds)
+		if err != nil {
+			return code, nil, true, err
+		}
+		ds.Receipts[key] = dispatchReceipt{append([]byte(path), req...), out, code}
+		raw, err := json.Marshal(ds)
+		if err == nil {
+			err = s.storage.Save(ctx.State, "huntdispatch", raw)
+		}
+		return code, out, true, err
 	}
 	group, _, e := wire.Varint(req, 2)
 	id, _, e2 := wire.Varint(req, 3)
@@ -488,27 +500,8 @@ func (s *Service) handleDispatch(ctx command.Context, path string, req []byte, s
 		if exists {
 			return code, nil, true, fmt.Errorf("hunting: dispatch already running")
 		}
-		for _, active := range ds.Jobs {
-			design, e := s.dispatchLoad(active.Group, active.ID)
-			if e != nil {
-				return code, nil, true, e
-			}
-			if design.TypeGroup == d.TypeGroup {
-				return code, nil, true, fmt.Errorf("hunting: dispatch category already running")
-			}
-		}
-		if d.TypeGroup != 0 && s.dispatchEligibility != nil {
-			if e = s.dispatchEligibility(ctx, d); e != nil {
-				return code, nil, true, e
-			}
-		} else {
-			if d.TypeGroup != 0 {
-				return code, nil, true, fmt.Errorf("hunting: SkyWay dispatch eligibility unavailable")
-			}
-			st := s.state.Packs[strconv.Itoa(int(d.Pack))]
-			if st.Highest < d.GroundID {
-				return code, nil, true, fmt.Errorf("hunting: dispatch requires cleared difficulty")
-			}
+		if e = s.validateDispatchStart(ctx, d, ds); e != nil {
+			return code, nil, true, e
 		}
 		if d.AP > uint64(2147483647)/count {
 			return code, nil, true, fmt.Errorf("hunting: dispatch AP overflow")

@@ -44,11 +44,11 @@ func (s *Service) stats(v *snapshot, group uint64) (uint64, uint64, error) {
 		add(ints(s.design.Row("LifeToolTable", g, id), 2), 1)
 	}
 	for id, count := range v.Counts {
-		if num(s.design.Row("LifeObjectGroupTable", id), 12) == 3 {
+		if num(s.design.Row("LifeObjectGroupTable", id), 13) == 3 {
 			count = v.ActiveCounts[id]
 		}
 		if count > 0 {
-			add(ints(s.design.Row("LifeObjectGroupTable", id), 2), count)
+			add(ints(s.design.Row("LifeObjectGroupTable", id), 3), count)
 		}
 	}
 	for id, until := range v.Foods {

@@ -27,6 +27,7 @@ public sealed class Plugin : BaseUnityPlugin
             BattleExecution.Install(harmony);
             BattleStatistics.Install(harmony);
             PresetEditorEntry.Install(harmony);
+            BackgroundBattleSync.Install(harmony);
             Logger.LogInfo("Preset action editor, first-turn battle plans and PVP battle statistics installed");
         }
         catch (Exception error)

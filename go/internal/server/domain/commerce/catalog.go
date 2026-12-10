@@ -33,6 +33,7 @@ type Catalog struct {
 	designs  map[gamedata.CashProductKey]gamedata.CashProductDesign
 	quotes   map[gamedata.CashProductKey]Product
 	manifest []Product
+	custom   []gamedata.CustomPackageSlot
 }
 
 func NewCatalog(version string, design *gamedata.CashCatalog, cfg gameconfig.PurchasesConfig) (*Catalog, error) {
@@ -45,6 +46,7 @@ func NewCatalog(version string, design *gamedata.CashCatalog, cfg gameconfig.Pur
 		return nil, fmt.Errorf("commerce: missing cash catalog/version")
 	}
 	c := &Catalog{version: version, designs: map[gamedata.CashProductKey]gamedata.CashProductDesign{}, quotes: map[gamedata.CashProductKey]Product{}}
+	c.custom = design.CustomPackages
 	// Select the smallest regular recharge amount; its cash/diamond ratio is
 	// the conservative conversion baseline. GameData provides both quantities.
 	var baseAmount, basePrice uint64

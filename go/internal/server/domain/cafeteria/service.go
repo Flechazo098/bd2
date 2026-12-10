@@ -331,7 +331,8 @@ func (s *Service) handle(ctx command.Context, path string, b []byte, identity st
 			return nil, e
 		}
 		out := wire.AppendBytes(nil, 1, bundle)
-		return wire.AppendVarint(out, 2, uint64(s.state.RewardTime)), nil
+		out = wire.AppendVarint(out, 2, uint64(s.state.RewardTime))
+		return wire.AppendVarint(out, 3, s.state.DailyCoins), nil
 	case "/CafeteriaRegularCostumeInteractionReward", "/CafeteriaRegularCostumeInteractionAllReward":
 		return s.serve(ctx, b, identity, path == "/CafeteriaRegularCostumeInteractionAllReward")
 	case "/CafeteriaRegularCostumeNoteInfo":

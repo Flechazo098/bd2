@@ -833,6 +833,9 @@ func (m *Manager) CheckServer(ctx context.Context, client *http.Client, origin s
 	}
 	if compat.Fingerprint != nil {
 		m.mu.Lock()
+		if m.project != nil && m.project.ID == compat.Fingerprint.ID {
+			m.fingerprint, m.fingerprintErr = m.project, nil
+		}
 		known := m.fingerprint != nil && m.fingerprint.ID == compat.Fingerprint.ID
 		m.mu.Unlock()
 		if !known {

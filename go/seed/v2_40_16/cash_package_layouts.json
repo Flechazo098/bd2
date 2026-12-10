@@ -1,6 +1,6 @@
 {
-  "version": "2.38.11",
-  "bundle_version": "20261104191902",
+  "version": "2.40.16",
+  "bundle_version": "20261202213817",
   "layouts": {
     "PackageUI4": "independent",
     "PackageUI6": "independent",
@@ -114,6 +114,8 @@
     "PackageUI317": "independent",
     "PackageUI320": "independent",
     "PackageUI323": "independent",
-    "PackageUIdummy": "independent"
+    "PackageUIdummy": "independent",
+    "PackageUI326": "relay",
+    "PackageUI327": "relay"
   }
 }

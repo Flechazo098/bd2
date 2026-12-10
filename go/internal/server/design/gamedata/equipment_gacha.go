@@ -34,6 +34,8 @@ type EquipmentGacha struct {
 type EquipmentGachaGroup struct {
 	ID, FixedID, PointCount, OneTimeGachaID, TenTimeGachaID uint64
 	PickUpExchangeCost, PickUpItemID                        uint64
+	SelectCount, SelectionChangeCount, SelectionRate        uint64
+	SelectionFromPity, SelectionOnlyPity                    bool
 }
 type EquipmentFixedDesign struct {
 	ID, SRCount, URCount uint64
@@ -44,11 +46,12 @@ type WeightedEquipment struct {
 	Children   []WeightedEquipment
 }
 type EquipmentDesign struct {
-	ID          uint64
-	Grade       uint64
-	Main, Sub   []OptionGroup
-	Private     []OptionGroup
-	RankGroupID uint64
+	ID             uint64
+	Grade          uint64
+	CharacterGrade uint64
+	Main, Sub      []OptionGroup
+	Private        []OptionGroup
+	RankGroupID    uint64
 }
 type OptionGroup struct {
 	ID      uint64
@@ -92,16 +95,12 @@ func LoadEquipmentGachaGroups(root, version string, groupIDs []uint64) (*Equipme
 		} else if len(pickupEnabled) != 0 || len(pickupCosts) != 0 || len(pickupItems) != 0 {
 			return nil, fmt.Errorf("gamedata: equipment group %d has inconsistent pickup exchange", groupID)
 		}
-		// The absence of SelectCount/GachaSubType is deliberate evidence that
-		// this live group is not an equipment 12PICK configuration.
-		for _, field := range []int{16, 29, 31, 36} {
-			if v, _ := packedInts(raw, field); len(v) != 0 {
-				return nil, fmt.Errorf("gamedata: equipment group %d unexpectedly has selection field %d=%v", groupID, field, v)
-			}
-		}
 		group := EquipmentGachaGroup{
 			ID: groupID, FixedID: fixed[0], PointCount: points[0], OneTimeGachaID: one[0], TenTimeGachaID: ten[0],
 			PickUpExchangeCost: pickupCost, PickUpItemID: pickupItem,
+		}
+		if err := loadEquipmentSelection(raw, &group); err != nil {
+			return nil, err
 		}
 		c.groups[groupID] = group
 		for _, id := range []uint64{one[0], ten[0]} {
@@ -363,6 +362,16 @@ func loadEquipmentDesign(db *sql.DB, id uint64) (EquipmentDesign, error) {
 		return EquipmentDesign{}, fmt.Errorf("gamedata: equipment %d malformed grade", id)
 	}
 	d := EquipmentDesign{ID: id, Grade: grade[0]}
+	if owner, _ := packedInts(raw, 16); d.Grade == 4 && len(owner) == 1 && owner[0] != 0 {
+		var character []byte
+		err := db.QueryRow("SELECT ProtoBuf FROM CharTable WHERE uniqueCharId=? ORDER BY id LIMIT 1", owner[0]).Scan(&character)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return d, err
+		}
+		if values, _ := packedInts(character, 9); len(values) == 1 {
+			d.CharacterGrade = values[0]
+		}
+	}
 	var err error
 	if d.Main, err = loadOptionGroups(db, main); err != nil {
 		return d, err
@@ -504,6 +513,10 @@ func (c *EquipmentGachaCatalog) RollOptions(id uint64) (main, sub []EquipmentOpt
 	return
 }
 func (g EquipmentGacha) Roll(previousSR, previousUR uint64, fixed EquipmentFixedDesign) ([]uint64, EquipmentRoll, error) {
+	return g.RollWithSelection(previousSR, previousUR, fixed, EquipmentGachaGroup{}, nil)
+}
+
+func (g EquipmentGacha) RollWithSelection(previousSR, previousUR uint64, fixed EquipmentFixedDesign, group EquipmentGachaGroup, selected []uint64) ([]uint64, EquipmentRoll, error) {
 	if g.TicketOnly {
 		state := EquipmentRoll{SRCount: previousSR, URCount: previousUR, SRSort: -1, URSort: -1}
 		if g.Count <= 0 || len(g.Pool) == 0 {
@@ -519,15 +532,16 @@ func (g EquipmentGacha) Roll(previousSR, previousUR uint64, fixed EquipmentFixed
 		}
 		return out, state, nil
 	}
-	return g.rollWith(previousSR, previousUR, fixed, util.RandomUint64N)
+	return g.rollWith(previousSR, previousUR, fixed, group, selected, util.RandomUint64N)
 }
 
 type EquipmentRoll struct {
 	SRCount, URCount uint64
 	SRSort, URSort   int
+	SelectionSorts   []uint64
 }
 
-func (g EquipmentGacha) rollWith(sr, ur uint64, fixed EquipmentFixedDesign, draw func(uint64) (uint64, error)) ([]uint64, EquipmentRoll, error) {
+func (g EquipmentGacha) rollWith(sr, ur uint64, fixed EquipmentFixedDesign, group EquipmentGachaGroup, selected []uint64, draw func(uint64) (uint64, error)) ([]uint64, EquipmentRoll, error) {
 	state := EquipmentRoll{SRCount: sr, URCount: ur, SRSort: -1, URSort: -1}
 	if g.Count <= 0 || len(g.Pool) == 0 || len(g.Grades) == 0 {
 		return nil, state, errors.New("gamedata: invalid equipment gacha")
@@ -558,6 +572,20 @@ func (g EquipmentGacha) rollWith(sr, ur uint64, fixed EquipmentFixedDesign, draw
 		}
 		if err != nil {
 			return nil, state, err
+		}
+		if len(selected) > 0 && g.Grades[id] == 4 {
+			replace, err := group.applySelection(forceUR, draw)
+			if err != nil {
+				return nil, state, err
+			}
+			if replace {
+				choice, err := draw(uint64(len(selected)))
+				if err != nil || choice >= uint64(len(selected)) {
+					return nil, state, errors.New("gamedata: invalid selected equipment draw")
+				}
+				id = selected[choice]
+				state.SelectionSorts = append(state.SelectionSorts, uint64(i))
+			}
 		}
 		out[i] = id
 		grade, known := g.Grades[id]
