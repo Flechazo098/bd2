@@ -156,8 +156,9 @@ func (s *Service) Handle(ctx command.Context, path string, request []byte) (int,
 func (s *Service) info() []byte {
 	var result []byte
 	remaining := uint64(0)
+	now := uint64(s.now().UnixMilli())
 	for _, entry := range s.Starter.Mails {
-		if entry.IsCash || containsID(s.state.Opened, entry.MailID) {
+		if entry.IsCash || entry.ExpiresAt <= now || containsID(s.state.Opened, entry.MailID) {
 			continue
 		}
 		result = wire.AppendBytes(result, 1, entry.encode())
@@ -169,10 +170,11 @@ func (s *Service) info() []byte {
 	}
 	slices.Sort(dynamicIDs)
 	for _, id := range dynamicIDs {
-		if s.dynamic[id].IsCash || containsID(s.state.Opened, id) {
+		entry := s.dynamic[id]
+		if entry.IsCash || entry.ExpiresAt <= now || containsID(s.state.Opened, id) {
 			continue
 		}
-		result = wire.AppendBytes(result, 1, s.dynamic[id].encode())
+		result = wire.AppendBytes(result, 1, entry.encode())
 		remaining++
 	}
 	// The official total includes one server-side sentinel row.
@@ -215,6 +217,16 @@ func (s *Service) open(ctx command.Context, request []byte) ([]byte, error) {
 			return nil, fmt.Errorf("mail: unknown mail %d", id)
 		}
 	}
+	openedAt := s.now().UTC()
+	now := uint64(openedAt.UnixMilli())
+	// A batch can still contain mails that expired after the inbox was loaded.
+	selected = slices.DeleteFunc(selected, func(entry MailDBInfo) bool {
+		return !entry.IsCash && entry.ExpiresAt <= now && !containsID(s.state.Opened, entry.MailID)
+	})
+	if len(selected) == 0 {
+		return wire.AppendBytes(nil, 1, nil), nil
+	}
+
 	// Validate the entire attendance/cash batch before any reward domain writes.
 	for _, entry := range selected {
 		if entry.IsCash {
@@ -229,9 +241,6 @@ func (s *Service) open(ctx command.Context, request []byte) ([]byte, error) {
 			if s.attachmentEconomy == nil {
 				return nil, errors.New("mail: attendance reward economy unavailable")
 			}
-			if !containsID(s.state.Opened, entry.MailID) && uint64(s.now().UnixMilli()) >= entry.ExpiresAt {
-				return nil, errors.New("mail: attendance mail expired")
-			}
 			if err := s.validateAttendanceAttachments(mailAttachments(entry)); err != nil {
 				return nil, err
 			}
@@ -240,15 +249,11 @@ func (s *Service) open(ctx command.Context, request []byte) ([]byte, error) {
 			if s.attachmentEconomy == nil {
 				return nil, errors.New("mail: attachment reward economy unavailable")
 			}
-			if !containsID(s.state.Opened, entry.MailID) && uint64(s.now().UnixMilli()) >= entry.ExpiresAt {
-				return nil, errors.New("mail: compensation mail expired")
-			}
 		}
 	}
 
 	var bundle []byte
 	next := stateSnapshot{Version: s.state.Version, Opened: append([]uint64(nil), s.state.Opened...), NextDynamicMailID: s.state.NextDynamicMailID}
-	openedAt := s.now().UTC()
 	changes := make([]stateio.EntryMutation, 0, len(selected))
 	newHistory := make([]MailDBInfo, 0, len(selected))
 	for _, entry := range selected {
