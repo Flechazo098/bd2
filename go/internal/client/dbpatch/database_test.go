@@ -128,6 +128,55 @@ func TestEncryptedPresetMigrationSurvivesReopenAndIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestMigrationReceiptSurvivesServerSwitch(t *testing.T) {
+	ctx := context.Background()
+	path := presetDatabase(t)
+	plan := migrationPlan()
+	if _, err := apply(ctx, path, plan, notRunning); err != nil {
+		t.Fatal(err)
+	}
+	// Recreate the receipt layout installed by the previous launcher.
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, conn, err := openDatabase(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(); _ = db.Close() }()
+	if _, err := conn.ExecContext(ctx, `ALTER TABLE _bd2_patch_history RENAME TO receipts;
+		CREATE TABLE _bd2_patch_history (origin TEXT NOT NULL, id TEXT NOT NULL,
+		owner_uid INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(origin,id,owner_uid));
+		INSERT INTO _bd2_patch_history SELECT 'https://example.com', id, owner_uid, digest FROM receipts;
+		DROP TABLE receipts`); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = serialize(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan.Origin = "https://beta.example.com"
+	result, err := apply(ctx, path, plan, notRunning)
+	if err != nil || len(result.Applied) != 0 || result.Backup == "" {
+		t.Fatalf("switch must import the receipt without reapplying the patch: %+v %v", result, err)
+	}
+	if presets := inspectPresets(t, path); presets[30738202] != 4294968766 || presets[30738203] != 920000076 {
+		t.Fatalf("switch changed native quickslot references: %v", presets)
+	}
+	if err := missingCatalog(ctx, path, plan.Origin); err == nil || err.Error() != "dbpatch: server lost the migration catalog after revision 1" {
+		t.Fatalf("the second server's catalog revision was not recorded: %v", err)
+	}
+	plan.Origin = "https://third.example.com"
+	plan.Patches[0].After[0].Equals = 2
+	if _, err := apply(ctx, path, plan, notRunning); err == nil || !strings.Contains(err.Error(), "migration ID was reused with different content") {
+		t.Fatalf("different content reused a local migration ID: %v", err)
+	}
+}
+
 func TestFailedSQLOrPostconditionLeavesOriginalDatabaseUnchanged(t *testing.T) {
 	for _, failure := range []string{"sql", "postcondition", "owner scope", "unscoped table"} {
 		t.Run(failure, func(t *testing.T) {

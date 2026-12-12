@@ -1,5 +1,29 @@
 # 更新日志
 
+## client 2.40.16+client.0.2.21 · 2026-12-12
+
+> type: update
+
+### en_us: Fix launching after switching servers
+
+- The launcher now recognizes migrations already applied to the local save when you switch server addresses. Matching patches are applied only once, so switching servers no longer blocks the game from starting.
+
+### zh_cn: 修复切换服务器后无法启动
+
+- 启动器会识别本地存档已应用的补丁。切换服务器地址时，同一份补丁只执行一次，已有存档可正常启动。
+
+### zh_tw: 修正切換伺服器後無法啟動
+
+- 啟動器會辨識本機存檔已套用的修補。切換伺服器位址時，相同修補只會執行一次，既有存檔可正常啟動。
+
+### ja_jp: サーバー切り替え後の起動を修正
+
+- サーバーのアドレスを切り替えても、ランチャーがローカルセーブに適用済みの修正を認識します。同じ修正は一度だけ適用され、既存のセーブデータで起動できます。
+
+### ko_kr: 서버 변경 후 실행 문제 수정
+
+- 서버 주소를 변경해도 런처가 로컬 저장 데이터에 이미 적용된 패치를 인식합니다. 같은 패치는 한 번만 적용되므로 기존 저장 데이터로 게임을 실행할 수 있습니다.
+
 ## client 2.40.16+client.0.2.20 · 2026-12-10
 
 > type: update

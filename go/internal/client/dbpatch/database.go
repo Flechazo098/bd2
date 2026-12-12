@@ -146,10 +146,11 @@ func apply(ctx context.Context, path string, plan clientpatch.Plan, running func
 		return result, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS _bd2_patch_history (
-		origin TEXT NOT NULL, id TEXT NOT NULL, owner_uid INTEGER NOT NULL,
-		digest TEXT NOT NULL, PRIMARY KEY(origin,id,owner_uid));
-		CREATE TABLE IF NOT EXISTS _bd2_patch_catalog (
+	historyUpgraded, err := preparePatchHistory(ctx, tx)
+	if err != nil {
+		return result, err
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS _bd2_patch_catalog (
 		origin TEXT PRIMARY KEY, revision TEXT NOT NULL, digest TEXT NOT NULL)`); err != nil {
 		return result, err
 	}
@@ -184,7 +185,7 @@ func apply(ctx context.Context, path string, plan clientpatch.Plan, running func
 		if patch.OwnerUID != 0 && !owners[patch.OwnerUID] {
 			continue
 		}
-		changed, err := applyPatch(ctx, tx, plan.Origin, patch, tables)
+		changed, err := applyPatch(ctx, tx, patch, tables)
 		if err != nil {
 			return result, fmt.Errorf("dbpatch: migration %s (UID %d): %w", patch.ID, patch.OwnerUID, err)
 		}
@@ -192,7 +193,7 @@ func apply(ctx context.Context, path string, plan clientpatch.Plan, running func
 			result.Applied = append(result.Applied, patch.ID)
 		}
 	}
-	if previous == plan.Revision && len(result.Applied) == 0 {
+	if previous == plan.Revision && len(result.Applied) == 0 && !historyUpgraded {
 		return result, nil
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO _bd2_patch_catalog(origin,revision,digest) VALUES(?,?,?) ON CONFLICT(origin) DO UPDATE SET revision=excluded.revision,digest=excluded.digest", plan.Origin, fmt.Sprint(plan.Revision), planDigest); err != nil {
@@ -237,6 +238,32 @@ func apply(ctx context.Context, path string, plan clientpatch.Plan, running func
 }
 
 func digest(raw []byte) string { sum := sha256.Sum256(raw); return hex.EncodeToString(sum[:]) }
+
+func preparePatchHistory(ctx context.Context, tx *sql.Tx) (bool, error) {
+	var legacy bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM pragma_table_info('_bd2_patch_history') WHERE name='origin')").Scan(&legacy); err != nil {
+		return false, err
+	}
+	if legacy {
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE _bd2_patch_history RENAME TO _bd2_patch_history_by_origin"); err != nil {
+			return false, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS _bd2_patch_history (
+		id TEXT NOT NULL, owner_uid INTEGER NOT NULL, digest TEXT NOT NULL,
+		PRIMARY KEY(id,owner_uid))`); err != nil {
+		return false, err
+	}
+	if !legacy {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO _bd2_patch_history(id,owner_uid,digest)
+		SELECT DISTINCT id,owner_uid,digest FROM _bd2_patch_history_by_origin;
+		DROP TABLE _bd2_patch_history_by_origin`); err != nil {
+		return false, fmt.Errorf("dbpatch: consolidate migration receipts: %w", err)
+	}
+	return true, nil
+}
 
 func backupDatabase(path string, raw []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -303,14 +330,14 @@ func stopped(running func() (bool, error)) error {
 	return nil
 }
 
-func applyPatch(ctx context.Context, tx *sql.Tx, origin string, patch clientpatch.Patch, tables []localTable) (bool, error) {
+func applyPatch(ctx context.Context, tx *sql.Tx, patch clientpatch.Patch, tables []localTable) (bool, error) {
 	raw, err := json.Marshal(patch)
 	if err != nil {
 		return false, err
 	}
 	checksum := digest(raw)
 	var existing string
-	err = tx.QueryRowContext(ctx, "SELECT digest FROM _bd2_patch_history WHERE origin=? AND id=? AND owner_uid=?", origin, patch.ID, patch.OwnerUID).Scan(&existing)
+	err = tx.QueryRowContext(ctx, "SELECT digest FROM _bd2_patch_history WHERE id=? AND owner_uid=?", patch.ID, patch.OwnerUID).Scan(&existing)
 	if err == nil {
 		if existing != checksum {
 			return false, errors.New("applied migration ID was reused with different content")
@@ -322,7 +349,7 @@ func applyPatch(ctx context.Context, tx *sql.Tx, origin string, patch clientpatc
 	}
 	for _, id := range patch.Requires {
 		var count int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM _bd2_patch_history WHERE origin=? AND id=? AND (owner_uid=0 OR owner_uid=?)", origin, id, patch.OwnerUID).Scan(&count); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM _bd2_patch_history WHERE id=? AND (owner_uid=0 OR owner_uid=?)", id, patch.OwnerUID).Scan(&count); err != nil {
 			return false, err
 		}
 		if count == 0 {
@@ -363,7 +390,7 @@ func applyPatch(ctx context.Context, tx *sql.Tx, origin string, patch clientpatc
 			return false, errors.New("scoped migration changed another UID or an unscoped table")
 		}
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO _bd2_patch_history(origin,id,owner_uid,digest) VALUES(?,?,?,?)", origin, patch.ID, patch.OwnerUID, checksum)
+	_, err = tx.ExecContext(ctx, "INSERT INTO _bd2_patch_history(id,owner_uid,digest) VALUES(?,?,?)", patch.ID, patch.OwnerUID, checksum)
 	return err == nil, err
 }
 
