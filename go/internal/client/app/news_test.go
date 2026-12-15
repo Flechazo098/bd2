@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -47,24 +49,32 @@ func TestStudioNewsCachesAndFallsBack(t *testing.T) {
 			http.Error(w, "down", http.StatusBadGateway)
 			return
 		}
-		_, _ = w.Write([]byte(`{"items":[{"id":"1","title":"t","category":"notice","published_at":"2026-11-11T01:00:00Z","url":"https://www.browndust2.com/ko-kr/news/view?id=1"}]}`))
+		if r.URL.Query().Get("locale") != "ko-kr" {
+			http.Error(w, "not available", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(`{"locale":"ko-kr","items":[{"id":"1","title":"t","category":"notice","published_at":"2026-11-11T01:00:00Z","url":"https://www.browndust2.com/ko-kr/news/view?id=1"}]}`))
 	}))
 	defer server.Close()
 	studio := &Studio{ctx: context.Background(), options: Options{NewsURL: server.URL}, newsClient: server.Client()}
-	if feed := studio.News(); !feed.OK || len(feed.Items) != 1 {
+	if feed := studio.News("ko_kr"); !feed.OK || len(feed.Items) != 1 {
 		t.Fatalf("first fetch: %+v", feed)
 	}
-	studio.News()
+	studio.News("ko_kr")
 	if calls.Load() != 1 {
 		t.Fatalf("cache was not used: %d calls", calls.Load())
 	}
-	studio.news.fetched = studio.news.fetched.Add(-2 * newsCacheTTL)
+	entry := studio.news.entry("ko-kr")
+	entry.fetched = entry.fetched.Add(-2 * newsCacheTTL)
 	fail.Store(true)
-	feed := studio.News()
+	if other := studio.News("ja_jp"); other.OK || other.Stale || len(other.Items) != 0 || other.Locale != "ja-jp" {
+		t.Fatalf("failed locale switch reused a different language: %+v", other)
+	}
+	feed := studio.News("ko_kr")
 	if !feed.Stale || len(feed.Items) != 1 {
 		t.Fatalf("expected stale fallback: %+v", feed)
 	}
-	empty := (&Studio{ctx: context.Background(), options: Options{NewsURL: server.URL}, newsClient: server.Client()}).News()
+	empty := (&Studio{ctx: context.Background(), options: Options{NewsURL: server.URL}, newsClient: server.Client()}).News("ko_kr")
 	if empty.OK || empty.Items == nil {
 		t.Fatalf("failed first fetch must return an empty list: %+v", empty)
 	}
@@ -83,5 +93,29 @@ func TestOpenNewsAllowsOnlyOfficialSite(t *testing.T) {
 	}
 	if err := studio.OpenNews("https://www.browndust2.com/ko-kr/news/view?id=9"); err != nil || opened == "" {
 		t.Fatalf("official link not opened: %v", err)
+	}
+}
+
+func TestNewsLocalesHaveIndependentHeadlines(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		loc := r.URL.Query().Get("locale")
+		if r.URL.Query().Get("limit") != "20" {
+			t.Error("limit lost")
+		}
+		_, _ = fmt.Fprintf(w, `{"locale":"%[1]s","items":[{"id":"1","title":"%[1]s","category":"event","published_at":"2026-12-14T01:00:00Z","url":"https://www.browndust2.com/%[1]s/news/view?id=1"}]}`, loc)
+	}))
+	defer server.Close()
+	studio := &Studio{ctx: t.Context(), options: Options{NewsURL: server.URL + "/api/news?limit=20"}, newsClient: server.Client()}
+	for _, locale := range []string{"zh_cn", "zh_tw", "ja_jp", "ko_kr", "en_us", "zh_cn"} {
+		want := strings.ReplaceAll(locale, "_", "-")
+		feed := studio.News(locale)
+		if !feed.OK || feed.Locale != want || len(feed.Items) != 1 || feed.Items[0].Title != want || !strings.Contains(feed.Items[0].URL, "/"+want+"/news/") {
+			t.Fatalf("wrong locale for %s: %+v", locale, feed)
+		}
+	}
+	if calls.Load() != 5 {
+		t.Fatalf("requests=%d", calls.Load())
 	}
 }

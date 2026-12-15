@@ -41,15 +41,18 @@ type Offer struct {
 }
 
 type Status struct {
-	Enabled  bool      `json:"enabled"`
-	Checked  time.Time `json:"checked,omitzero"`
-	Error    string    `json:"error,omitempty"`
-	Launcher *Offer    `json:"launcher,omitempty"`
-	Plugins  *Offer    `json:"plugins,omitempty"`
-	Game     *Offer    `json:"game,omitempty"`
-	Busy     string    `json:"busy,omitempty"`
-	Done     int64     `json:"done,omitempty"`
-	Total    int64     `json:"total,omitempty"`
+	Enabled      bool      `json:"enabled"`
+	Checked      time.Time `json:"checked,omitzero"`
+	Error        string    `json:"error,omitempty"`
+	FailedStage  string    `json:"failed_stage,omitempty"`
+	Target       string    `json:"target,omitempty"`
+	FailedTarget string    `json:"failed_target,omitempty"`
+	Launcher     *Offer    `json:"launcher,omitempty"`
+	Plugins      *Offer    `json:"plugins,omitempty"`
+	Game         *Offer    `json:"game,omitempty"`
+	Busy         string    `json:"busy,omitempty"`
+	Done         int64     `json:"done,omitempty"`
+	Total        int64     `json:"total,omitempty"`
 	// Waiting lists game directories whose new plugins install on exit.
 	Waiting []string `json:"waiting,omitempty"`
 	Message *Message `json:"message,omitempty"`
@@ -107,6 +110,7 @@ type Manager struct {
 	projectErr     error
 	gamePending    map[string]bool
 	pending        map[string]bool
+	afterGame      map[string]bool
 }
 
 func New(options Options) *Manager {
@@ -114,7 +118,7 @@ func New(options Options) *Manager {
 		options.Logger = slog.Default()
 	}
 	address := release.BuiltinChannel().ManifestURL
-	m := &Manager{options: options, manifestURL: address, keys: release.BuiltinChannel().TrustedKeys, pending: map[string]bool{}, gamePending: map[string]bool{}, operation: make(chan struct{}, 1)}
+	m := &Manager{options: options, manifestURL: address, keys: release.BuiltinChannel().TrustedKeys, pending: map[string]bool{}, afterGame: map[string]bool{}, gamePending: map[string]bool{}, operation: make(chan struct{}, 1)}
 	m.status.Enabled = address != "" && !options.Development
 	m.loadPackagedFingerprint()
 	if options.Development && options.ProjectDirectory != "" {
@@ -169,119 +173,19 @@ func (m *Manager) Status() Status {
 	return out
 }
 
-// Busy reports a running download or installation; launches wait for it.
-func (m *Manager) Busy() bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.status.Busy != ""
-}
-
-func (m *Manager) setBusy(value string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if value != "" && m.status.Busy != "" {
-		return false
-	}
-	m.status.Busy, m.status.Done, m.status.Total = value, 0, 0
-	return true
-}
-
-func operationBusy() error {
-	return errors.New("Another update operation is in progress") //nolint:staticcheck // ST1005: shown to players
-}
-
-func (m *Manager) begin(busy string) bool {
-	select {
-	case m.operation <- struct{}{}:
-		m.setBusy(busy)
-		return true
-	default:
-		return false
-	}
-}
-
-// acquire waits for a running background operation, so an action the player
-// asked for runs after it instead of failing.
-func (m *Manager) acquire(ctx context.Context, busy string) error {
-	select {
-	case m.operation <- struct{}{}:
-		m.setBusy(busy)
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func (m *Manager) end() { m.setBusy(""); <-m.operation }
-
-// WaitIdle waits until no update operation is running.
-func (m *Manager) WaitIdle(ctx context.Context) error {
-	select {
-	case m.operation <- struct{}{}:
-		<-m.operation
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-// Run checks shortly after start and then every six hours, downloads what
-// is newer, installs a downloaded plugin set wherever no game runs, and
-// installs the rest as each game instance exits.
-func (m *Manager) Run(ctx context.Context) {
-	if !m.status.Enabled {
-		return
-	}
-	check := time.NewTimer(3 * time.Second)
-	defer check.Stop()
-	watch := time.NewTicker(5 * time.Second)
-	defer watch.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-check.C:
-			m.refresh(ctx)
-			check.Reset(6 * time.Hour)
-		case <-watch.C:
-			m.installGameUpdates(ctx)
-			m.installWaiting()
-		}
-	}
-}
-
-func (m *Manager) refresh(ctx context.Context) {
-	warn := func(message string, err error) {
-		if ctx.Err() == nil {
-			m.options.Logger.Warn(message, "error", err)
-		}
-	}
-	if err := m.Check(ctx); err != nil {
-		warn("update check failed", err)
-		return
-	}
-	if err := m.Download(ctx); err != nil {
-		warn("update download failed", err)
-		return
-	}
-	if err := m.CommitPlugins(); err != nil {
-		warn("plugin update not installed", err)
-		return
-	}
-	if err := m.CommitGame(ctx); err != nil {
-		warn("game resources not installed", err)
-	}
-}
-
 // Check fetches the manifest and works out what this launcher lacks.
-func (m *Manager) Check(ctx context.Context) error {
+func (m *Manager) Check(ctx context.Context) (resultErr error) {
 	if m.options.Development {
 		return errors.New("development builds use locally compiled updates")
 	}
 	if !m.begin("checking") {
 		return operationBusy()
 	}
-	defer m.end()
+	defer func() { m.finish(resultErr) }()
+	return m.check(ctx)
+}
+
+func (m *Manager) check(ctx context.Context) error {
 	fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	manifest, envelope, err := release.FetchManifest(fetchCtx, m.options.Client, m.manifestURL, m.keys)
@@ -289,20 +193,10 @@ func (m *Manager) Check(ctx context.Context) error {
 	defer m.mu.Unlock()
 	m.status.Checked = time.Now().UTC()
 	if err != nil {
-		m.status.Error = err.Error()
 		return err
 	}
-	m.status.Error = ""
+	m.status.Error, m.status.FailedStage, m.status.FailedTarget = "", "", ""
 	m.manifest = &manifest
-	m.status.Game = nil
-	if fp := manifest.Fingerprint; fp != nil && fp.RequireGameUpdate && fp.Game != nil {
-		for _, game := range m.instances() {
-			if !gameReceiptMatches(game, fp.ID) {
-				m.gamePending[game] = true
-				m.status.Game = &Offer{Version: fp.Game.GameVersion}
-			}
-		}
-	}
 	m.envelope = envelope
 	m.status.Launcher, m.status.Plugins = nil, nil
 	if c := manifest.Launcher; c != nil && !newer(c.Version, m.options.Versions.ClientVersion) {
@@ -338,11 +232,8 @@ func (m *Manager) logCheck(manifest release.Manifest) {
 	if o := m.status.Plugins; o != nil {
 		updates = append(updates, fmt.Sprintf("plugins %s (%d bytes, downloaded=%t)", o.Version, o.Bytes, o.Ready))
 	}
-	if o := m.status.Game; o != nil {
-		updates = append(updates, fmt.Sprintf("game resources %s for %d instance(s)", o.Version, len(m.gamePending)))
-	}
 	if len(updates) == 0 {
-		m.options.Logger.Info("update check: everything is up to date", attrs...)
+		m.options.Logger.Info("launcher and plugins are up to date", attrs...)
 		return
 	}
 	m.options.Logger.Info("update check: updates found", append(attrs, "updates", strings.Join(updates, "; "))...)
@@ -405,11 +296,15 @@ func (m *Manager) storeMatches(component *release.Component) bool {
 }
 
 // Download fetches every offered file that is not already staged.
-func (m *Manager) Download(ctx context.Context) error {
+func (m *Manager) Download(ctx context.Context) (resultErr error) {
 	if !m.begin("downloading") {
 		return operationBusy()
 	}
-	defer m.end()
+	defer func() { m.finish(resultErr) }()
+	return m.download(ctx)
+}
+
+func (m *Manager) download(ctx context.Context) error {
 	m.mu.Lock()
 	manifest := m.manifest
 	launcher, plugins := m.status.Launcher, m.status.Plugins
@@ -418,72 +313,68 @@ func (m *Manager) Download(ctx context.Context) error {
 		return nil
 	}
 
-	type job struct {
-		files   []release.File
-		staging string
-		offer   *Offer
+	var files []release.File
+	var staging, phase string
+	var selected *Offer
+	switch {
+	case launcher != nil:
+		selected, phase = launcher, "launcher"
+		files = m.missing(manifest.Launcher.FilesFor(release.Platform()), m.options.Directory)
+		staging = m.launcherStaging(selected.Version)
+	case plugins != nil:
+		selected, phase = plugins, "plugins"
+		files = m.missing(manifest.Plugins.Files, filepath.Join(m.options.Directory, "plugins"))
+		staging = m.pluginStaging(selected.Version)
 	}
-	var jobs []job
-	var total int64
-	if launcher != nil && !launcher.Ready {
-		files := m.missing(manifest.Launcher.FilesFor(release.Platform()), m.options.Directory)
-		jobs = append(jobs, job{files, m.launcherStaging(manifest.Launcher.Version), launcher})
-		total += launcher.Bytes
-	}
-	if plugins != nil && !plugins.Ready {
-		files := m.missing(manifest.Plugins.Files, filepath.Join(m.options.Directory, "plugins"))
-		jobs = append(jobs, job{files, m.pluginStaging(manifest.Plugins.Version), plugins})
-		total += plugins.Bytes
+	if selected.Ready {
+		return nil
 	}
 	m.mu.Lock()
-	m.status.Total = total
-	files := 0
-	for _, j := range jobs {
-		files += len(j.files)
-	}
-	m.status.Download = &Download{Kind: DownloadUpdate, Progress: download.Progress{Total: total, Files: files}}
+	m.status.Total = selected.Bytes
+	m.status.Download = &Download{Kind: DownloadUpdate, Progress: download.Progress{Total: selected.Bytes, Files: len(files), Phase: phase}}
 	m.mu.Unlock()
 	defer m.EndDownload()
 	var finished int64
-	for _, j := range jobs {
-		phase := "plugins"
-		if j.offer == launcher {
-			phase = "launcher"
-		}
-		for _, f := range j.files {
-			m.options.Logger.Info("downloading update file", "version", j.offer.Version, "file", f.Name, "bytes", f.Size)
-			_, err := release.Download(ctx, m.options.Client, m.manifestURL, f, j.staging, func(_ string, done, _ int64) {
-				m.mu.Lock()
-				m.status.Done = finished + done
-				m.status.Download.Phase, m.status.Download.Done = phase, finished+done
-				m.mu.Unlock()
-			})
-			if err != nil {
-				return err
-			}
-			finished += f.Size
+	for _, f := range files {
+		m.stage("downloading", f.Name)
+		m.options.Logger.Info("downloading update file", "version", selected.Version, "file", f.Name, "bytes", f.Size)
+		var received int64
+		_, err := release.Download(ctx, m.options.Client, m.manifestURL, f, staging, func(_ string, done, _ int64) {
+			received = done
 			m.mu.Lock()
-			m.status.Download.FilesDone++
+			m.status.Done, m.status.Download.Done = finished+done, finished+done
 			m.mu.Unlock()
+		})
+		if err != nil {
+			return fmt.Errorf("download %s (%d/%d bytes): %w", f.Name, received, f.Size, err)
 		}
+		finished += f.Size
 		m.mu.Lock()
-		j.offer.Ready = true
+		m.status.Done, m.status.Download.Done = finished, finished
+		m.status.Download.FilesDone++
 		m.mu.Unlock()
-		m.options.Logger.Info("update downloaded and verified", "version", j.offer.Version, "files", len(j.files))
 	}
+	m.mu.Lock()
+	selected.Ready = true
+	m.mu.Unlock()
+	m.options.Logger.Info("update downloaded and verified", "version", selected.Version, "files", len(files))
 	return nil
 }
 
 // CommitPlugins moves a downloaded plugin set into the launcher's store and
 // installs it into every closed game instance; running ones wait.
-func (m *Manager) CommitPlugins() error {
+func (m *Manager) CommitPlugins() (resultErr error) {
 	if m.options.Development {
 		return nil
 	}
-	if !m.begin("installing") {
+	if !m.begin("plugins") {
 		return operationBusy()
 	}
-	defer m.end()
+	defer func() { m.finish(resultErr) }()
+	return m.commitPlugins()
+}
+
+func (m *Manager) commitPlugins() error {
 	m.mu.Lock()
 	manifest, plugins := m.manifest, m.status.Plugins
 	m.mu.Unlock()
@@ -496,11 +387,14 @@ func (m *Manager) CommitPlugins() error {
 	}
 	m.mu.Lock()
 	m.status.Plugins = nil
+	clear(m.afterGame)
 	m.mu.Unlock()
 	_ = os.RemoveAll(filepath.Join(m.options.Directory, ".update", "plugins"))
 	var waiting []string
 	for _, game := range m.instances() {
-		if running, err := m.gameRunning(game); err != nil || running {
+		if running, err := m.gameRunning(game); err != nil {
+			return err
+		} else if running {
 			waiting = append(waiting, game)
 			m.mu.Lock()
 			m.pending[game] = true
@@ -508,11 +402,13 @@ func (m *Manager) CommitPlugins() error {
 			continue
 		}
 		if err := m.ensurePlugins(game); err != nil {
-			m.mu.Lock()
-			m.pending[game] = true
-			m.mu.Unlock()
-			waiting = append(waiting, game)
-			m.options.Logger.Warn("plugin set not installed", "game", game, "error", err)
+			if errors.Is(err, errPluginGameVersion) {
+				m.mu.Lock()
+				m.afterGame[game] = true
+				m.mu.Unlock()
+				continue
+			}
+			return fmt.Errorf("install plugins in %s: %w", game, err)
 		}
 	}
 	result := message("update.plugins.updated", manifest.Plugins.Version)
@@ -591,11 +487,11 @@ func (m *Manager) storeSources() ([]string, error) {
 
 // EnsurePlugins installs the store set into a closed game instance when it
 // differs from what that instance has.
-func (m *Manager) EnsurePlugins(game string) error {
-	if !m.begin("installing") {
+func (m *Manager) EnsurePlugins(game string) (resultErr error) {
+	if !m.begin("plugins") {
 		return operationBusy()
 	}
-	defer m.end()
+	defer func() { m.finish(resultErr) }()
 	return m.ensurePlugins(game)
 }
 
@@ -620,9 +516,12 @@ func (m *Manager) ensurePlugins(game string) error {
 			return err
 		}
 		if releaseVersion.GameVersion() != versions.GameVersion {
-			return errors.New("the downloaded plugins require the game update to finish first")
+			return errPluginGameVersion
 		}
-		if _, err := setup.Inspect(game, versions); err != nil {
+		if status, err := setup.Inspect(game, versions); err != nil {
+			if status.ClientVersion != "" && status.ClientVersion != versions.GameVersion {
+				return fmt.Errorf("%w: %v", errPluginGameVersion, err)
+			}
 			return err
 		}
 	}
@@ -630,6 +529,7 @@ func (m *Manager) ensurePlugins(game string) error {
 		if installed {
 			m.mu.Lock()
 			delete(m.pending, game)
+			delete(m.afterGame, game)
 			m.mu.Unlock()
 		}
 		return err
@@ -643,6 +543,7 @@ func (m *Manager) ensurePlugins(game string) error {
 	if err == nil {
 		m.mu.Lock()
 		delete(m.pending, game)
+		delete(m.afterGame, game)
 		m.mu.Unlock()
 		m.options.Logger.Info("plugin set installed", "game", game, "plugins", strings.Join(pluginNames(sources), ", "))
 	}
@@ -657,30 +558,7 @@ func pluginNames(sources []string) []string {
 	return names
 }
 
-func (m *Manager) installWaiting() {
-	if !m.begin("installing") {
-		return
-	}
-	defer m.end()
-	m.mu.Lock()
-	var games []string
-	for game := range m.pending {
-		games = append(games, game)
-	}
-	m.mu.Unlock()
-	for _, game := range games {
-		if running, err := m.gameRunning(game); err != nil || running {
-			continue
-		}
-		if err := m.ensurePlugins(game); err != nil {
-			m.options.Logger.Warn("plugin set not installed after game exit", "game", game, "error", err)
-			continue
-		}
-		m.mu.Lock()
-		m.status.Message = message("update.plugins.applied_after_exit")
-		m.mu.Unlock()
-	}
-}
+var errPluginGameVersion = errors.New("the downloaded plugins require the game update to finish first")
 
 func (m *Manager) gameRunning(game string) (bool, error) {
 	installation, err := clientlayout.Resolve(game)
@@ -722,11 +600,11 @@ func (m *Manager) instances() []string {
 
 // ApplyLauncher switches to the downloaded launcher and restarts it. On
 // Windows a copy of the launcher performs the switch after quit is called.
-func (m *Manager) ApplyLauncher(quit func()) error {
+func (m *Manager) ApplyLauncher(quit func()) (resultErr error) {
 	if !m.begin("restarting") {
 		return operationBusy()
 	}
-	defer m.end()
+	defer func() { m.finish(resultErr) }()
 	m.mu.Lock()
 	manifest, launcher := m.manifest, m.status.Launcher
 	m.mu.Unlock()
@@ -815,18 +693,19 @@ func (m *Manager) CheckServer(ctx context.Context, client *http.Client, origin s
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		m.clearServerRequirement()
-		return nil // the resource check reports unreachable servers
+		return fmt.Errorf("check server compatibility: %w", err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
+	if response.StatusCode == http.StatusNotFound {
 		m.clearServerRequirement()
 		return nil
+	}
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("check server compatibility: %s", response.Status)
 	}
 	var compat Compatibility
 	if err := json.NewDecoder(io.LimitReader(response.Body, 16<<10)).Decode(&compat); err != nil {
-		m.clearServerRequirement()
-		return nil
+		return fmt.Errorf("decode server compatibility: %w", err)
 	}
 	if compat.LoginsClosed {
 		return errors.New("The server is updating; try again after it finishes") //nolint:staticcheck // ST1005: shown to players
@@ -837,10 +716,17 @@ func (m *Manager) CheckServer(ctx context.Context, client *http.Client, origin s
 			m.fingerprint, m.fingerprintErr = m.project, nil
 		}
 		known := m.fingerprint != nil && m.fingerprint.ID == compat.Fingerprint.ID
+		checking := m.status.Busy == "server"
 		m.mu.Unlock()
 		if !known {
+			if checking {
+				m.stage("fingerprint", origin)
+			}
 			if err := m.fetchServerFingerprint(ctx, client, origin, compat.Fingerprint.ID); err != nil {
 				return err
+			}
+			if checking {
+				m.stage("server", origin)
 			}
 		}
 	} else {
@@ -881,27 +767,31 @@ func (m *Manager) CheckServer(ctx context.Context, client *http.Client, origin s
 }
 
 // WithLaunch keeps updates excluded until the prepared game process has started.
-func (m *Manager) WithLaunch(ctx context.Context, client *http.Client, game, origin string, launch func() error) error {
+func (m *Manager) WithLaunch(ctx context.Context, client *http.Client, game, origin string, validate, launch func() error) (resultErr error) {
 	if err := m.acquire(ctx, "preparing"); err != nil {
 		return err
 	}
-	defer m.end()
-	if err := m.CheckServer(ctx, client, origin); err != nil {
+	defer func() { m.finish(resultErr) }()
+	if err := m.prepareGame(ctx, client, game, origin); err != nil {
 		return err
 	}
-	if err := m.ensureGame(ctx, game); err != nil {
+	m.stage("preparing", game)
+	if err := validate(); err != nil {
 		return err
 	}
 	if running, err := m.gameRunning(game); err != nil {
 		return err
 	} else if !running {
+		m.stage("plugins", game)
 		if err := m.ensurePlugins(game); err != nil {
 			return err
 		}
+		m.stage("database", game)
 		if err := m.PrepareLocalDatabase(ctx, client, game, origin); err != nil {
 			return err
 		}
 	}
+	m.stage("preparing", game)
 	return launch()
 }
 

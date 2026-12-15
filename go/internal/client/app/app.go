@@ -330,88 +330,90 @@ func (s *Studio) Install(input Request) (Response, error) {
 
 func (s *Studio) Launch(input Request) (Response, error) {
 	return s.perform("launch game", func() (Response, error) {
-		if s.updates != nil {
-			if err := s.updates.PrepareGame(s.context(), input.GameDirectory, input.ServerOrigin); err != nil {
-				return Response{}, err
-			}
-		}
-		versions := s.versions(input.GameDirectory)
-		status, err := clientsetup.Inspect(input.GameDirectory, versions)
-		if err != nil {
-			return Response{}, err
-		}
-		if status.PatchedURL != clientsetup.PatchPlaceholder {
-			return Response{}, errors.New("apply the client patch before launching the game")
-		}
-		if !status.BepInEx {
-			return Response{}, errors.New("install BepInEx before launching the game")
-		}
-		policyCtx, cancel := context.WithTimeout(s.context(), 12*time.Second)
-		_, err = clientsetup.FetchResourcePolicy(policyCtx, nil, input.settings(), versions)
-		cancel()
-		if err != nil {
-			return Response{}, err
-		}
-
-		launch := func() (Response, error) {
-			configured := input.settings()
-			if s.updates != nil {
-				runtime, err := s.updates.Runtime(input.GameDirectory)
-				if err != nil {
-					return Response{}, err
-				}
-				configured.Runtime = runtime
-			}
-			settings, err := clientsetup.SaveSettings(input.GameDirectory, configured)
+		var status clientsetup.GameStatus
+		var versions versionconfig.Config
+		validate := func() error {
+			versions = s.versions(input.GameDirectory)
+			var err error
+			status, err = clientsetup.Inspect(input.GameDirectory, versions)
 			if err != nil {
-				return Response{}, err
+				return err
 			}
-			if settings.CDNMode == clientconfig.CDNLocal {
-				if err := clientsetup.InstallLocalCatalog(input.GameDirectory, settings.LocalResourceDirectory, versions.BundleVersion); err != nil {
-					return Response{}, err
-				}
+			if status.PatchedURL != clientsetup.PatchPlaceholder {
+				return errors.New("apply the client patch before launching the game")
 			}
-			if err := s.savePreferences(input.GameDirectory); err != nil {
-				return Response{}, err
+			if !status.BepInEx {
+				return errors.New("install BepInEx before launching the game")
 			}
-			installation, err := clientlayout.Resolve(status.GameDirectory)
-			if err != nil {
-				return Response{}, err
-			}
-			if !installation.SupportedOnHost() {
-				return Response{}, fmt.Errorf("cannot launch a %s game client from this operating system", installation.Kind)
-			}
-			plugins, err := s.plugins()
-			if err != nil {
-				return Response{}, err
-			}
-			for _, artifact := range plugins {
-				name := artifact.Name
-				info, err := os.Stat(filepath.Join(installation.Plugins, name))
-				if err != nil || !info.Mode().IsRegular() {
-					return Response{}, fmt.Errorf("install or update the client plugins before launching; %s is missing", name)
-				}
-			}
-			if err := s.launch(installation.LaunchTarget(), settings.ProxyURL, s.log()); err != nil {
-				if errors.Is(err, errGameAlreadyRunning) {
-					return success("Brown Dust II is already running", nil), nil
-				}
-				return Response{}, fmt.Errorf("launch Brown Dust II: %w", err)
-			}
-			s.log().Info("game launch requested", "platform", installation.Kind, "client_version", s.options.Versions.ClientVersion, "game_version", status.ClientVersion)
-			return success("Brown Dust II started", nil), nil
-		}
-		if s.updates == nil {
-			return launch()
+			policyCtx, cancel := context.WithTimeout(s.context(), 12*time.Second)
+			_, err = clientsetup.FetchResourcePolicy(policyCtx, nil, input.settings(), versions)
+			cancel()
+			return err
 		}
 		var response Response
-		err = s.updates.WithLaunch(s.context(), nil, status.GameDirectory, input.ServerOrigin, func() error {
+		launch := func() error {
 			var err error
-			response, err = launch()
+			response, err = s.launchPrepared(input, status, versions)
 			return err
-		})
+		}
+		if s.updates == nil {
+			if err := validate(); err != nil {
+				return Response{}, err
+			}
+			return s.launchPrepared(input, status, versions)
+		}
+		err := s.updates.WithLaunch(s.context(), nil, input.GameDirectory, input.ServerOrigin, validate, launch)
 		return response, err
 	})
+}
+
+func (s *Studio) launchPrepared(input Request, status clientsetup.GameStatus, versions versionconfig.Config) (Response, error) {
+	configured := input.settings()
+	if s.updates != nil {
+		runtime, err := s.updates.Runtime(input.GameDirectory)
+		if err != nil {
+			return Response{}, err
+		}
+		configured.Runtime = runtime
+	}
+	settings, err := clientsetup.SaveSettings(input.GameDirectory, configured)
+	if err != nil {
+		return Response{}, err
+	}
+	if settings.CDNMode == clientconfig.CDNLocal {
+		if err := clientsetup.InstallLocalCatalog(input.GameDirectory, settings.LocalResourceDirectory, versions.BundleVersion); err != nil {
+			return Response{}, err
+		}
+	}
+	if err := s.savePreferences(input.GameDirectory); err != nil {
+		return Response{}, err
+	}
+	installation, err := clientlayout.Resolve(status.GameDirectory)
+	if err != nil {
+		return Response{}, err
+	}
+	if !installation.SupportedOnHost() {
+		return Response{}, fmt.Errorf("cannot launch a %s game client from this operating system", installation.Kind)
+	}
+	plugins, err := s.plugins()
+	if err != nil {
+		return Response{}, err
+	}
+	for _, artifact := range plugins {
+		name := artifact.Name
+		info, err := os.Stat(filepath.Join(installation.Plugins, name))
+		if err != nil || !info.Mode().IsRegular() {
+			return Response{}, fmt.Errorf("install or update the client plugins before launching; %s is missing", name)
+		}
+	}
+	if err := s.launch(installation.LaunchTarget(), settings.ProxyURL, s.log()); err != nil {
+		if errors.Is(err, errGameAlreadyRunning) {
+			return success("Brown Dust II is already running", nil), nil
+		}
+		return Response{}, fmt.Errorf("launch Brown Dust II: %w", err)
+	}
+	s.log().Info("game launch requested", "platform", installation.Kind, "client_version", s.options.Versions.ClientVersion, "game_version", status.ClientVersion)
+	return success("Brown Dust II started", nil), nil
 }
 
 // UpdateStatus reports launcher and plugin updates for the status panel.
@@ -429,19 +431,7 @@ func (s *Studio) CheckUpdates() (Response, error) {
 		return Response{}, errors.New("update service is unavailable")
 	}
 	ctx := s.context()
-	if err := s.updates.WaitIdle(ctx); err != nil {
-		return Response{}, err
-	}
-	if err := s.updates.Check(ctx); err != nil {
-		return Response{}, err
-	}
-	if err := s.updates.Download(ctx); err != nil {
-		return Response{}, err
-	}
-	if err := s.updates.CommitPlugins(); err != nil {
-		return Response{}, err
-	}
-	if err := s.updates.CommitGame(ctx); err != nil {
+	if err := s.updates.Refresh(ctx); err != nil {
 		return Response{}, err
 	}
 	return success("Update check completed", s.updates.Status()), nil

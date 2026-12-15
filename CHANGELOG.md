@@ -1,5 +1,39 @@
 # 更新日志
 
+## client 2.40.16+client.0.2.22 · 2026-12-15
+
+> type: update
+
+### en_us: Launcher updates and localized news
+
+- Fixed repeated server checks that left the launcher showing “Installing update” after updates finished. The status panel now shows the current step and where a failure occurred.
+- Interrupted launcher and plugin downloads can resume. The launcher verifies each file before installation.
+- News headlines and article links now follow the selected language.
+
+### zh_cn: 启动器更新与多语言新闻
+
+- 修复更新完成后反复检查服务器、一直显示“正在安装更新”的问题。更新区会显示当前步骤和失败步骤。
+- 启动器与插件下载中断后可断点续传，安装前会校验完整文件。
+- 新闻标题和文章链接会随启动器语言切换。
+
+### zh_tw: 啟動器更新與多語言新聞
+
+- 修正更新完成後反覆檢查伺服器、持續顯示「正在安裝更新」的問題。更新區會顯示目前步驟與失敗步驟。
+- 啟動器與外掛下載中斷後可接續下載，安裝前會驗證完整檔案。
+- 新聞標題與文章連結會隨啟動器語言切換。
+
+### ja_jp: ランチャーの更新と多言語ニュース
+
+- 更新後もサーバーの確認が繰り返され、インストール中の表示が消えない問題を修正しました。現在の処理と失敗した手順を確認できます。
+- ランチャーとプラグインのダウンロードを中断した位置から再開できます。インストール前にファイル全体を検証します。
+- ニュースの見出しと記事のリンクがランチャーの表示言語に合わせて切り替わります。
+
+### ko_kr: 런처 업데이트 및 다국어 뉴스
+
+- 업데이트가 끝난 뒤에도 서버 확인이 반복되어 설치 중 표시가 사라지지 않던 문제를 수정했습니다. 현재 진행 단계와 실패한 단계를 확인할 수 있습니다.
+- 런처와 플러그인 다운로드가 중단되면 이어받을 수 있습니다. 설치 전에 파일 전체를 검증합니다.
+- 런처에서 선택한 언어에 따라 뉴스 제목과 기사 링크가 바뀝니다.
+
 ## client 2.40.16+client.0.2.21 · 2026-12-12
 
 > type: update

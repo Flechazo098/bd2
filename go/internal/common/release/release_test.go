@@ -5,14 +5,17 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -306,4 +309,71 @@ func signChangelog(raw []byte, signer testSigningFunc) ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(signature)
+}
+
+func TestInterruptedDownloadResumesOnlyVerifiedBytes(t *testing.T) {
+	for _, mode := range []string{"resume", "reopen", "ignored range", "invalid range", "corrupt"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			const data = "complete"
+			f := File{Name: "launcher.exe", Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(data))), URL: "/launcher.exe"}
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if requests.Add(1) == 1 {
+					w.Header().Set("Content-Length", "8")
+					_, _ = w.Write([]byte("com"))
+					return
+				}
+				if got := r.Header.Get("Range"); got != "bytes=3-" {
+					t.Errorf("resume range=%q", got)
+				}
+				if mode == "reopen" && requests.Load() == 2 {
+					http.Error(w, "try later", http.StatusServiceUnavailable)
+					return
+				}
+				if mode == "ignored range" {
+					_, _ = w.Write([]byte(data))
+					return
+				}
+				w.Header().Set("Content-Range", "bytes 3-7/8")
+				if mode == "invalid range" {
+					w.Header().Set("Content-Range", "bytes 2-6/8")
+				}
+				w.WriteHeader(http.StatusPartialContent)
+				if mode == "corrupt" {
+					_, _ = w.Write([]byte("other"))
+					return
+				}
+				_, _ = w.Write([]byte("plete"))
+			}))
+			defer server.Close()
+			path, err := Download(t.Context(), server.Client(), server.URL+"/manifest.json", f, dir, nil)
+			expected := int32(2)
+			if mode == "reopen" {
+				if err == nil || !strings.Contains(err.Error(), "503") {
+					t.Fatalf("expected interrupted download: %v", err)
+				}
+				if _, statErr := os.Stat(filepath.Join(dir, f.Name)); !os.IsNotExist(statErr) {
+					t.Fatalf("partial promoted: %v", statErr)
+				}
+				path, err = Download(t.Context(), server.Client(), server.URL+"/manifest.json", f, dir, nil)
+				expected = 3
+			}
+			if requests.Load() != expected {
+				t.Fatalf("requests=%d err=%v", requests.Load(), err)
+			}
+			if mode == "invalid range" || mode == "corrupt" {
+				if err == nil {
+					t.Fatal("accepted invalid response")
+				}
+				if _, statErr := os.Stat(filepath.Join(dir, f.Name)); !os.IsNotExist(statErr) {
+					t.Fatalf("unverified final file: %v", statErr)
+				}
+				return
+			}
+			if err != nil || !Matches(path, f) {
+				t.Fatalf("download=%q, err=%v", path, err)
+			}
+		})
+	}
 }

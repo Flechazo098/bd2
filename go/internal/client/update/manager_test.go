@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	clientconfig "bd2server/internal/client/config"
 	"bd2server/internal/client/plugin"
 	"bd2server/internal/common/release"
 	"bd2server/internal/common/versionconfig"
@@ -284,7 +285,7 @@ func TestWithLaunchKeepsUpdatesExcludedThroughProcessStartAndReturnsLaunchError(
 	m := New(Options{Directory: root})
 	failure := errors.New("process start failed")
 	called := false
-	err = m.WithLaunch(context.Background(), server.Client(), game, server.URL, func() error {
+	err = m.WithLaunch(context.Background(), server.Client(), game, server.URL, func() error { return nil }, func() error {
 		called = true
 		if !m.Busy() {
 			t.Error("operation was released before process start")
@@ -328,5 +329,90 @@ func TestServerCompatibilityRejectsMissingPluginsAndTemporaryLoginClosure(t *tes
 				t.Fatalf("server compatibility accepted incompatible launch: %v", err)
 			}
 		})
+	}
+}
+
+func TestUpdateFailureShowsFileAndDoesNotRetryAsGameInstall(t *testing.T) {
+	root := t.TempDir()
+	fp, err := release.LoadFingerprint(filepath.Join("..", "..", "..", "..", release.FingerprintFileName), release.BuiltinChannel().TrustedKeys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fp.RequireGameUpdate || fp.Game == nil {
+		t.Skip("the current release has no game resource requirement")
+	}
+	game := filepath.Join(root, "game")
+	writeFixture(t, filepath.Join(game, "BrownDust II.exe"), "fixture")
+	writeFixture(t, filepath.Join(game, "BrownDust II_Data", "resources.assets"), "fixture")
+	component := &release.Component{Version: fp.ClientVersion, Files: []release.File{releaseFile(launcherExecutable(), "new launcher")}}
+	raw, keys := signedFixture(t, component, nil, fp)
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path == "/manifest.json" {
+			_, _ = w.Write(raw)
+			return
+		}
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	if _, err := clientconfig.Save(game, clientconfig.Settings{ServerOrigin: server.URL, CDNMode: clientconfig.CDNOfficial}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Directory: root, Games: func() string { return game }, Versions: versionconfig.Config{ClientVersion: fp.ClientVersion}})
+	m.manifestURL, m.keys = server.URL+"/manifest.json", keys
+	if err := m.Refresh(t.Context()); err == nil {
+		t.Fatal("failed update was reported as successful")
+	}
+	m.installGameUpdates(t.Context())
+	m.installWaiting()
+	state := m.Status()
+	if requests.Load() != 2 || state.Game != nil || len(state.Waiting) != 0 || state.Busy != "" || state.FailedStage != "downloading" || state.FailedTarget != launcherExecutable() || !strings.Contains(state.Error, "503") || state.Launcher == nil || state.Launcher.Ready {
+		t.Fatalf("expected one manifest, one failed file and a visible retryable failure: requests=%d status=%+v", requests.Load(), state)
+	}
+}
+
+func TestGameAlreadyMatchesServerClearsWaitingAndStopsPolling(t *testing.T) {
+	root := t.TempDir()
+	game := filepath.Join(root, "game")
+	writeFixture(t, filepath.Join(game, "BrownDust II.exe"), "fixture")
+	writeFixture(t, filepath.Join(game, "BrownDust II_Data", "resources.assets"), "fixture")
+	writeFixture(t, filepath.Join(root, "plugins", plugin.StoreFile), `{"version":"2.40.16+client.0.2.20","files":[]}`)
+	fp := &release.Fingerprint{ID: "server", RequireGameUpdate: true, GameFingerprint: "unchanged"}
+	path := filepath.Join(game, "BrownDust II.exe")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := gameReceipt{Fingerprint: fp.ID, ResourceFingerprint: fp.GameFingerprint,
+		Files: []verifiedGameFile{{Path: path, Size: info.Size(), Modified: info.ModTime().UnixNano(), SHA256: releaseFile("fixture", "fixture").SHA256}}}
+	data, err := json.Marshal(receipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, filepath.Join(game, gameReceiptFile), string(data))
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path != "/client/compatibility" {
+			t.Errorf("unexpected request: %s", r.URL.Path)
+		}
+		if err := json.NewEncoder(w).Encode(Compatibility{Fingerprint: fp}); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	if _, err := clientconfig.Save(game, clientconfig.Settings{ServerOrigin: server.URL, CDNMode: clientconfig.CDNOfficial}); err != nil {
+		t.Fatal(err)
+	}
+	m := New(Options{Directory: root, Games: func() string { return game }})
+	m.fingerprint = fp
+	m.gamePending[game] = true
+	m.status.Game = &Offer{Version: "2.40.16"}
+	for range 3 {
+		m.installGameUpdates(t.Context())
+	}
+	if state := m.Status(); requests.Load() != 1 || len(state.Waiting) != 0 || state.Busy != "" || state.Game != nil || state.Error != "" {
+		t.Fatalf("matching resources kept polling: requests=%d status=%+v", requests.Load(), state)
 	}
 }

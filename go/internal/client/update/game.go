@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	clientconfig "bd2server/internal/client/config"
@@ -46,9 +47,10 @@ func readGameReceipt(game string) (gameReceipt, error) {
 
 func gameReceiptMatches(game, id string) bool {
 	receipt, err := readGameReceipt(game)
-	if err != nil || receipt.Fingerprint != id {
-		return false
-	}
+	return err == nil && receipt.Fingerprint == id && receipt.validFiles()
+}
+
+func (receipt gameReceipt) validFiles() bool {
 	for _, file := range receipt.Files {
 		info, err := os.Stat(file.Path)
 		if err != nil || !info.Mode().IsRegular() || info.Size() != file.Size {
@@ -63,7 +65,7 @@ func gameReceiptMatches(game, id string) bool {
 
 func (m *Manager) Versions(game string) versionconfig.Config {
 	v := m.options.Versions
-	if receipt, err := readGameReceipt(game); err == nil && len(receipt.Files) > 0 && gameReceiptMatches(game, receipt.Fingerprint) {
+	if receipt, err := readGameReceipt(game); err == nil && len(receipt.Files) > 0 && receipt.validFiles() {
 		v.GameVersion, v.BundleVersion, v.GameDataVersion = receipt.GameVersion, receipt.BundleVersion, receipt.GameDataVersion
 	}
 	return v
@@ -83,7 +85,12 @@ func (m *Manager) Runtime(game string) (*clientconfig.Runtime, error) {
 		}
 		return runtime, nil
 	}
-	v := m.Versions(game)
+	v := m.options.Versions
+	receipt, err := readGameReceipt(game)
+	valid := err == nil && len(receipt.Files) > 0 && receipt.validFiles()
+	if valid {
+		v.GameVersion, v.BundleVersion, v.GameDataVersion = receipt.GameVersion, receipt.BundleVersion, receipt.GameDataVersion
+	}
 	runtime = &clientconfig.Runtime{ClientVersion: v.ClientVersion, GameVersion: v.GameVersion, BundleVersion: v.BundleVersion, GameDataVersion: v.GameDataVersion}
 	store, err := plugin.ReadStore(m.options.Directory)
 	if err != nil {
@@ -100,7 +107,7 @@ func (m *Manager) Runtime(game string) (*clientconfig.Runtime, error) {
 	m.mu.Lock()
 	fp := m.fingerprint
 	m.mu.Unlock()
-	if receipt, err := readGameReceipt(game); err == nil && fp != nil && gameReceiptMatches(game, fp.ID) {
+	if fp != nil && receipt.Fingerprint == fp.ID && (valid || len(receipt.Files) == 0) {
 		runtime.UpdateFingerprint = fp.ID
 		if receipt.ResourceFingerprint == fp.GameFingerprint && len(receipt.Files) > 0 {
 			runtime.ResourceFingerprint = receipt.ResourceFingerprint
@@ -181,7 +188,15 @@ func (m *Manager) prepareDevelopmentGame(game string) error {
 	return nil
 }
 
+var errGameRunning = errors.New("close all game instances to install the required game and resource update")
+
 func (m *Manager) ensureGame(ctx context.Context, game string) error {
+	m.mu.Lock()
+	delete(m.gamePending, game)
+	if len(m.gamePending) == 0 {
+		m.status.Game = nil
+	}
+	m.mu.Unlock()
 	if m.options.Development {
 		return m.prepareDevelopmentGame(game)
 	}
@@ -193,51 +208,43 @@ func (m *Manager) ensureGame(ctx context.Context, game string) error {
 		return fingerprintErr
 	}
 	if fp == nil {
-		m.mu.Lock()
-		delete(m.gamePending, game)
-		if len(m.gamePending) == 0 {
-			m.status.Game = nil
-		}
-		m.mu.Unlock()
 		return nil
 	}
 	previous, previousErr := readGameReceipt(game)
-	if gameReceiptMatches(game, fp.ID) && (!fp.RequireGameUpdate || previous.ResourceFingerprint == fp.GameFingerprint && len(previous.Files) > 0) {
+	valid := previousErr == nil && previous.validFiles()
+	if valid && previous.Fingerprint == fp.ID && (!fp.RequireGameUpdate || previous.ResourceFingerprint == fp.GameFingerprint && len(previous.Files) > 0) {
 		return nil
 	}
 	if fp.RequireClientUpdate && clientUpdateRequired(m.options.Versions.ClientVersion, fp.ClientVersion) {
 		return fmt.Errorf("update the launcher to %s before updating the game", fp.ClientVersion)
 	}
 	m.options.Logger.Info("game installation does not match the server requirement", "game", game, "requirement", fp.ID, "game_version", gameVersion(fp))
-	reuseResources := previousErr == nil && previous.ResourceFingerprint == fp.GameFingerprint && fp.GameFingerprint != "" && len(previous.Files) > 0 && gameReceiptMatches(game, previous.Fingerprint)
+	reuseResources := valid && previous.ResourceFingerprint == fp.GameFingerprint && fp.GameFingerprint != "" && len(previous.Files) > 0
 	installGame := fp.RequireGameUpdate && !reuseResources
 	if installGame {
 		if fp.Game == nil {
 			return errors.New("required game update has no signed download inventory")
 		}
-		m.mu.Lock()
-		m.status.Game = &Offer{Version: fp.Game.GameVersion}
-		m.mu.Unlock()
-		for _, instance := range m.instances() {
+		games := m.instances()
+		if !slices.Contains(games, game) {
+			games = append(games, game)
+		}
+		for _, instance := range games {
 			if running, err := m.gameRunning(instance); err != nil {
 				return err
 			} else if running {
 				m.mu.Lock()
+				m.status.Game = &Offer{Version: fp.Game.GameVersion}
 				m.gamePending[game] = true
 				m.mu.Unlock()
-				return errors.New("close all game instances to install the required game and resource update")
+				return errGameRunning
 			}
 		}
-		if running, err := m.gameRunning(game); err != nil {
-			return err
-		} else if running {
-			m.mu.Lock()
-			m.gamePending[game] = true
-			m.mu.Unlock()
-			return errors.New("close the game to install the required game and resource update")
-		}
 	}
-	v := m.Versions(game)
+	v := m.options.Versions
+	if valid && len(previous.Files) > 0 {
+		v.GameVersion, v.BundleVersion, v.GameDataVersion = previous.GameVersion, previous.BundleVersion, previous.GameDataVersion
+	}
 	resources := ""
 	if installGame {
 		settings, err := clientconfig.Load(game)
@@ -249,11 +256,13 @@ func (m *Manager) ensureGame(ctx context.Context, game string) error {
 			resources = filepath.Join(m.options.Directory, "resources")
 		}
 		m.options.Logger.Info("downloading required game and resources", "game", game, "resources", resources, "game_version", fp.Game.GameVersion, "bundle_version", fp.Game.BundleVersion, "game_data_version", fp.Game.GameDataVersion)
+		m.stage("game", game)
 		installed, err := download.Client(ctx, download.Options{PackageDir: m.options.Directory, GameDir: game, ResourceDir: resources, Workers: 8, Pinned: fp.Game, Progress: m.ReportDownload(DownloadGame)}, io.Discard)
 		m.EndDownload()
 		if err != nil {
 			return err
 		}
+		m.stage("resources", game)
 		v.GameVersion, v.BundleVersion, v.GameDataVersion = installed.Versions.GameVersion, installed.Versions.BundleVersion, installed.Versions.GameDataVersion
 		resources = installed.ResourceDir
 		if _, err := setup.SaveSettings(game, settings); err != nil {
@@ -308,76 +317,30 @@ func (m *Manager) ensureGame(ctx context.Context, game string) error {
 		return err
 	}
 	m.options.Logger.Info("game installation recorded for the server requirement", "game", game, "requirement", fp.ID, "downloaded", installGame, "reused_resources", reuseResources, "verified_files", len(receipt.Files))
-	m.mu.Lock()
-	delete(m.gamePending, game)
-	if len(m.gamePending) == 0 {
-		m.status.Game = nil
-	}
-	m.mu.Unlock()
 	return nil
-}
-
-func (m *Manager) CommitGame(ctx context.Context) error {
-	if !m.begin("installing") {
-		return operationBusy()
-	}
-	defer m.end()
-	var first error
-	for _, game := range m.instances() {
-		settings, err := clientconfig.Load(game)
-		if err != nil {
-			if first == nil {
-				first = err
-			}
-			continue
-		}
-		if err := m.CheckServer(ctx, m.options.Client, settings.ServerOrigin); err != nil {
-			if first == nil {
-				first = err
-			}
-			continue
-		}
-		err = m.ensureGame(ctx, game)
-		if err == nil {
-			err = m.configureGame(game)
-		}
-		if err != nil && first == nil {
-			first = err
-		}
-	}
-	m.mu.Lock()
-	if first != nil {
-		m.status.Error = first.Error()
-	} else {
-		m.status.Error = ""
-	}
-	m.mu.Unlock()
-	return first
-}
-
-func (m *Manager) installGameUpdates(ctx context.Context) {
-	m.mu.Lock()
-	waiting := len(m.gamePending) != 0
-	m.mu.Unlock()
-	if waiting {
-		_ = m.CommitGame(ctx)
-	}
 }
 
 // PrepareGame resolves the server's signed requirement before inspecting a
 // possibly obsolete game installation with the new release's versions.
-func (m *Manager) PrepareGame(ctx context.Context, game, origin string) error {
+func (m *Manager) PrepareGame(ctx context.Context, game, origin string) (resultErr error) {
 	if err := m.acquire(ctx, "preparing"); err != nil {
 		return err
 	}
-	defer m.end()
-	if err := m.CheckServer(ctx, m.options.Client, origin); err != nil {
+	defer func() { m.finish(resultErr) }()
+	if err := m.prepareGame(ctx, m.options.Client, game, origin); err != nil {
 		return err
 	}
-	if err := m.ensureGame(ctx, game); err != nil {
-		return err
-	}
+	m.stage("settings", game)
 	return m.configureGame(game)
+}
+
+func (m *Manager) prepareGame(ctx context.Context, client *http.Client, game, origin string) error {
+	m.stage("server", origin)
+	if err := m.CheckServer(ctx, client, origin); err != nil {
+		return err
+	}
+	m.stage("resources", game)
+	return m.ensureGame(ctx, game)
 }
 
 func (m *Manager) loadPackagedFingerprint() {
@@ -385,6 +348,7 @@ func (m *Manager) loadPackagedFingerprint() {
 	if err == nil {
 		m.fingerprint = fp
 	} else if !errors.Is(err, os.ErrNotExist) {
+		m.status.FailedStage = "fingerprint"
 		m.status.Error = err.Error()
 		m.fingerprintErr = err
 	}

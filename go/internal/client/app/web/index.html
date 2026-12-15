@@ -115,7 +115,7 @@ input[type=text]:focus,select:focus{border-color:var(--accent)}select option{bac
 .check{display:flex;justify-content:space-between;align-items:center;padding:.7rem 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:.96rem}.check:last-of-type{border-bottom:0}
 .check span:last-child{font-size:.92rem;color:var(--faint)}.check span.ok{color:var(--good)}.check span.warn{color:var(--bad)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:.3rem .9rem;font-size:.92rem;color:var(--muted)}.kv code{font:.88rem/1.6 Consolas,monospace;color:var(--ink);overflow-wrap:anywhere}
-.update-box{display:grid;gap:.45rem;margin-top:.9rem;padding:.85rem .95rem;border-radius:.5rem;border:1px solid rgba(200,56,76,.5);background:rgba(200,56,76,.1);font-size:.96rem}.update-box span{white-space:pre-line;max-height:11rem;overflow:auto;color:var(--muted)}.update-box .btn{justify-self:start}
+.update-box{display:grid;gap:.45rem;margin-top:.9rem;padding:.85rem .95rem;border-radius:.5rem;border:1px solid rgba(200,56,76,.5);background:rgba(200,56,76,.1);font-size:.96rem}.update-box span{white-space:pre-line;overflow-wrap:anywhere;max-height:11rem;overflow:auto;color:var(--muted)}.update-box .btn{justify-self:start}
 .log strong{display:block;font-size:1rem;font-weight:600;margin-bottom:.2rem}.log{font-size:.96rem;color:var(--muted);overflow-wrap:anywhere}
 .log-time{font-size:.85rem;color:var(--faint);margin-left:auto;font-weight:400}
 .history{list-style:none;margin:0;padding:0}.history li{padding:.6rem 0;border-top:1px solid rgba(255,255,255,.06);font-size:.92rem;color:var(--muted);overflow-wrap:anywhere}.history li:first-child{border-top:0}.history li.error{color:var(--bad)}.history time{display:block;font-size:.82rem;color:var(--faint)}
@@ -225,7 +225,7 @@ let HOST_PLATFORM='',INITIAL_CDN='official',AUTO_OPEN=false;
 const $=id=>document.getElementById(id);
 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
 const LOCALES=['en_us','ko_kr','ja_jp','zh_tw','zh_cn'],HTML_LANG={en_us:'en',ko_kr:'ko',ja_jp:'ja',zh_tw:'zh-TW',zh_cn:'zh-CN'},LOCALE_KEY='bd2.locale',translations={};
-const OFFICIAL_SITE='https://www.browndust2.com/ko-kr/news';
+const officialNewsSite=()=>`https://www.browndust2.com/${locale.replace('_','-')}/news`;
 let locale='en_us',lastUpdate=null,lastNews=null;
 
 const staleRender = Symbol('stale render'), renderPasses = new Map(), renderNodes = new WeakMap();
@@ -244,7 +244,7 @@ const live=new Set();
 async function put(target,value){const e=typeof target==='string'?$(target):target,component=textOf(value),pass={};e.bd2Text=component;e.bd2Pass=pass;live.add(e);const text=await component.getString();if(e.bd2Pass===pass)e.textContent=text}
 function detectLocale(){let saved='';try{saved=localStorage.getItem(LOCALE_KEY)||''}catch{}if(LOCALES.includes(saved))return saved;const tags=navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||''];for(const tag of tags){const l=String(tag).toLowerCase();if(/^ko(-|$)/.test(l))return'ko_kr';if(/^ja(-|$)/.test(l))return'ja_jp';if(/^zh(-|$)/.test(l))return/^zh-(tw|hk|mo)(-|$)/.test(l)||/-hant(-|$)/.test(l)?'zh_tw':'zh_cn';if(/^en(-|$)/.test(l))return'en_us'}return'en_us'}
 async function loadTranslations(){await Promise.all(LOCALES.map(async l=>{try{const r=await fetch(`lang/${l}.json`);if(r.ok)translations[l]=await r.json()}catch{}}))}
-async function setLocale(next,save){locale=LOCALES.includes(next)?next:'en_us';if(save)try{localStorage.setItem(LOCALE_KEY,locale)}catch{}document.documentElement.lang=HTML_LANG[locale];document.title=t('launcher.title');$('language').value=locale;await applyStatic();await Promise.all([...live].map(e=>{if(e.isConnected)return put(e,e.bd2Text);live.delete(e)}));await sync();renderNews(lastNews);if(lastUpdate)await renderUpdates(lastUpdate)}
+async function setLocale(next,save){locale=LOCALES.includes(next)?next:'en_us';if(save)try{localStorage.setItem(LOCALE_KEY,locale)}catch{}document.documentElement.lang=HTML_LANG[locale];document.title=t('launcher.title');$('language').value=locale;await applyStatic();await Promise.all([...live].map(e=>{if(e.isConnected)return put(e,e.bd2Text);live.delete(e)}));await sync();if(save){renderNews(null);loadNews()}else renderNews(lastNews);if(lastUpdate)await renderUpdates(lastUpdate)}
 
 /* Background: Valze's story cutscene ("cut" once, then "loop"), as in the game.
    The launcher poses the skeleton itself (internal/client/skeleton) and serves every
@@ -365,7 +365,7 @@ async function requireProxy(){if($('proxyMode').value!=='manual')return;const va
 async function requireLaunchSettings(){requireDirectory();await requireOrigin();requireResources();await requireProxy()}
 const fieldResult={gameDir:'directoryResult',origin:'serverResult',proxyURL:'proxyResult',localResourceDir:'directoryResult'};
 function setBusy(value){busy=value;document.querySelectorAll('button:not(.keep),input,select').forEach(e=>{e.disabled=value});document.body.setAttribute('aria-busy',String(value))}
-async function action(id,fn){if(busy)return;const b=$(id),old=b.innerHTML;setBusy(true);if(id==='launch')b.querySelector('.label').textContent=t('launcher.operation.wait');else if(!b.classList.contains('icon-btn'))b.textContent=t('launcher.operation.wait');try{await fn()}catch(e){const message=problemText(e);await show(message,true);if(e instanceof Problem&&e.field){openDrawer('settings');const result=$(fieldResult[e.field]);if(result){await put(result,message);result.className='result error'}setTimeout(()=>$(e.field).focus(),350)}}finally{b.innerHTML=old;setBusy(false)}}
+async function action(id,fn){if(busy)return;const b=$(id),old=b.innerHTML;setBusy(true);if(id==='launch')b.querySelector('.label').textContent=t('launcher.operation.wait');else if(!b.classList.contains('icon-btn'))b.textContent=t('launcher.operation.wait');try{await fn()}catch(e){const message=problemText(e);await show(message,true);if(e instanceof Problem&&e.field){openDrawer('settings');const result=$(fieldResult[e.field]);if(result){await put(result,message);result.className='result error'}setTimeout(()=>$(e.field).focus(),350)}}finally{if(id!=='updateAction')b.innerHTML=old;setBusy(false)}}
 
 /* Drawer and navigation */
 function setNav(name){document.querySelectorAll('[data-nav]').forEach(e=>e.classList.toggle('active',e.dataset.nav===name))}
@@ -412,10 +412,23 @@ else{card.disabled=true;delete card.dataset.url;$('featuredTag').textContent=t('
 $('newsSource').textContent=t(feed&&feed.stale?'launcher.news.stale':'launcher.news.source');
 if(feed===null){state('launcher.news.loading');return}if(!items.length){state(feed.ok?'launcher.news.empty':'launcher.news.unavailable');return}
 list.replaceChildren(...items.map(item=>{const li=document.createElement('li'),b=document.createElement('button'),tag=document.createElement('span'),title=document.createElement('span'),time=document.createElement('time');b.className='news-item keep';b.title=item.title;b.onclick=()=>openNews(item.url);tag.className='tag '+item.category;tag.textContent=categoryLabel(item.category);title.className='title';title.textContent=item.title;time.dateTime=item.published_at;time.textContent=newsDate(item.published_at);b.append(tag,title,time);li.append(b);return li}))}
-let newsLoading=false;
-async function loadNews(){if(newsLoading)return;newsLoading=true;$('newsRefresh').disabled=true;try{renderNews(await bridge().News())}catch(error){console.error(error);renderNews({ok:false,items:[]})}finally{newsLoading=false;$('newsRefresh').disabled=false}}
+async function loadNews() {
+  const pass = beginRender('news');
+  $('newsRefresh').disabled = true;
+  try {
+    const feed = await bridge().News(pass.locale);
+    renderNews(rendered(feed, pass));
+  } catch (error) {
+    if (error !== staleRender && pass.store.get(pass.id) === pass && locale === pass.locale) {
+      console.error(error);
+      renderNews({ok:false,items:[]});
+    }
+  } finally {
+    if (pass.store.get(pass.id) === pass) $('newsRefresh').disabled = false;
+  }
+}
 $('newsRefresh').onclick=loadNews;$('newsFeatured').onclick=()=>{const url=$('newsFeatured').dataset.url;if(url)openNews(url)};
-$('quickWebsite').onclick=()=>openNews(OFFICIAL_SITE);
+$('quickWebsite').onclick=()=>openNews(officialNewsSite());
 
 async function initialize(){setBusy(true);try{const initial=await bridge().Initialize();HOST_PLATFORM=initial.platform;INITIAL_CDN=initial.cdn_mode;AUTO_OPEN=initial.auto_open;$('gameDir').value=initial.game_directory||'';$('origin').value=initial.server_origin||'http://127.0.0.1:8080';$('localResourceDir').value=initial.local_resource_directory||'';$('proxyURL').value=initial.proxy_url||'';$('proxyMode').value=initial.proxy_url?'manual':'direct';$('clientReleaseVersion').textContent=initial.client_version||'';$('gameReleaseVersion').textContent=initial.game_version||'';$('persistentLogPath').textContent=initial.log_path||'';$('launchMeta').textContent=[initial.client_version&&('Launcher '+initial.client_version),initial.game_version&&('Game '+initial.game_version)].filter(Boolean).join(' · ');const initialRadio=document.querySelector(`input[name="cdn"][value="${CSS.escape(INITIAL_CDN)}"]`);if(initialRadio)initialRadio.checked=true;if(HOST_PLATFORM==='darwin'){const description=$('directoryDescription');$('gameDir').dataset.i18nAttr='placeholder:launcher.directory.placeholder_mac';description.dataset.i18n='launcher.directory.description_mac';description.dataset.i18nCode='BrownDust II.app';await applyStatic()}await sync();if(AUTO_OPEN){await inspect();await saved()}else{$('setupHint').hidden=false;openDrawer('settings')}}catch(error){await show(problemText(error),true)}finally{setBusy(false)}}
 const updateNotes=notes=>!notes?'':typeof notes==='string'?notes:notes[locale]||notes.en_us||Object.values(notes).find(Boolean)||'';
@@ -432,11 +445,18 @@ async function renderUpdates(u) {
       ? rendered(await dynamicText(u.message.key, ...(u.message.args || [])), renderPass) : '';
     let head = '', body = '', label = '', act = '';
     if (u.busy) {
-      const pct = u.total ? Math.floor(u.done * 100 / u.total) : 0;
-      head = t(u.busy === 'checking' || u.busy === 'preparing' ? 'update.' + u.busy : 'update.busy');
-      body = u.busy === 'checking' || u.busy === 'preparing' ? '' : u.busy === 'downloading' ? rendered(await dynamicText('update.downloading', pct), renderPass)
-        : t(u.busy === 'restarting' ? 'update.restarting' : u.busy === 'checking' ? 'update.checking'
-          : u.busy === 'preparing' ? 'update.preparing' : 'update.installing');
+      const progress = u.busy === 'downloading' && u.total
+        ? rendered(await dynamicText('update.downloading', Math.floor(u.done * 100 / u.total)), renderPass) : '';
+      head = t(u.busy === 'downloading' ? 'download.title.update' : 'update.' + u.busy);
+      body = lines(u.target, progress);
+    } else if (u.error) {
+      head = t('update.failure.' + (u.failed_stage || 'checking'));
+      body = u.failed_target || '';
+      if (u.launcher?.ready) {
+        label = t('update.launcher.restart'); act = 'apply';
+      } else if (!['preparing', 'database'].includes(u.failed_stage)) {
+        label = t('update.retry'); act = 'check';
+      }
     } else if (u.launcher) {
       head = rendered(await dynamicText('update.launcher.available', u.launcher.version), renderPass);
       body = lines(message, rendered(await updateMeta(u.launcher), renderPass), updateNotes(u.launcher.notes));
@@ -444,7 +464,7 @@ async function renderUpdates(u) {
       act = u.launcher.ready ? 'apply' : 'check';
     } else if (u.game) {
       head = rendered(await dynamicText('update.game.available', u.game.version), renderPass);
-      body = lines(t('update.game.exit_hint'), u.error, ...(u.waiting || []));
+      body = lines(t('update.game.exit_hint'), ...(u.waiting || []));
       label = t('update.game.update'); act = 'check';
     } else if (u.plugins) {
       head = rendered(await dynamicText('update.plugins.available', u.plugins.version), renderPass);
@@ -452,8 +472,6 @@ async function renderUpdates(u) {
       label = t('update.plugins.update'); act = 'check';
     } else if (u.waiting && u.waiting.length) {
       head = t('update.plugins.ready'); body = lines(message, t('update.plugins.ready_hint'), ...u.waiting);
-    } else if (u.error) {
-      head = t('update.failed'); body = lines(message, u.error); label = t('update.retry'); act = 'check';
     } else if (message) head = message;
     $('updateBox').hidden = !head;
     $('updateTitle').textContent = head; $('updateNotes').textContent = body;
@@ -462,12 +480,34 @@ async function renderUpdates(u) {
     button.hidden = !act; button.textContent = label; button.dataset.act = act;
   } catch (error) { if (error !== staleRender) throw error; }
 }
-async function updateAction(act){const method=act==='apply'?'ApplyLauncherUpdate':'CheckUpdates';let data;try{data=await bridge()[method]()}catch(error){throw new Problem(problemText(error))}await show(backendText(data&&data.message))}
+async function updateAction(act) {
+  const method = act === 'apply' ? 'ApplyLauncherUpdate' : 'CheckUpdates';
+  try {
+    const data = await bridge()[method]();
+    await show(backendText(data && data.message));
+  } catch (error) {
+    throw new Problem(problemText(error));
+  } finally {
+    await pollUpdates();
+  }
+}
 $('updateAction').onclick=async ()=>await action('updateAction',()=>updateAction($('updateAction').dataset.act));
 $('quickUpdates').onclick=async ()=>{if(busy)return;const act=$('updateAction').dataset.act==='apply'?'apply':'check';openDrawer('status');await action('quickUpdates',()=>updateAction(act))};
 async function renderDownload(d){const card=$('downloadCard');if(!d){card.hidden=true;return}card.hidden=false;const known=d.total>0,pct=known?Math.min(100,Math.floor(d.done*100/d.total)):0;$('downloadTrack').classList.toggle('indeterminate',!known||d.phase==='extracting');$('downloadBar').style.width=known?pct+'%':'';$('downloadTitle').textContent=t('download.title.'+(d.kind||'game'));$('downloadPhase').textContent=t('download.phase.'+(d.phase||'preparing'));$('downloadPercent').textContent=known?pct+'%':'';const parts=[];if(known)parts.push(formatBytes(d.done)+' / '+formatBytes(d.total));if(d.files>0)parts.push(await dynamicText('download.files',d.files_done,d.files));$('downloadDetail').textContent=parts.join(' · ')}
 async function pollDownload(){try{await renderDownload(await bridge().DownloadProgress())}catch(error){console.error(error)}}
-async function pollUpdates(){try{await renderUpdates(await bridge().UpdateStatus())}catch(error){await show(Component.literal(error.message||String(error)),true)}}
+async function pollUpdates() {
+  const pass = beginRender('update-status');
+  try {
+    const state = rendered(await bridge().UpdateStatus(), pass);
+    const previous = lastUpdate;
+    await renderUpdates(state);
+    if (state?.error && (previous?.error !== state.error || previous?.failed_stage !== state.failed_stage) && !busy) {
+      await show(backendText(state.error), true);
+    }
+  } catch (error) {
+    if (error !== staleRender) await show(Component.literal(error.message || String(error)), true);
+  }
+}
 async function start(){await loadTranslations();await setLocale(detectLocale(),false);setInterval(pollUpdates,4000);setInterval(pollDownload,400);setTimeout(pollUpdates,1500);setInterval(loadNews,10*60*1000);loadNews();await initialize()}
 window.addEventListener('unhandledrejection',event=>{console.error(event.reason);const box=$('toast');box.textContent=String(event.reason&&event.reason.message||event.reason);box.className='toast show error';clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.className='toast',5200)});
 await start();

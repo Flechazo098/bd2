@@ -48,6 +48,11 @@ type NewsFeed struct {
 
 type newsCache struct {
 	mu      sync.Mutex
+	entries map[string]*newsEntry
+}
+
+type newsEntry struct {
+	mu      sync.Mutex
 	feed    NewsFeed
 	fetched time.Time
 }
@@ -62,26 +67,54 @@ func newsURL(configured string) string {
 	return DefaultNewsURL
 }
 
-// News returns the merged official news list, cached for a few minutes.
-func (s *Studio) News() NewsFeed {
-	s.news.mu.Lock()
-	defer s.news.mu.Unlock()
-	if s.news.feed.OK && time.Since(s.news.fetched) < newsCacheTTL {
-		return s.news.feed
+func (c *newsCache) entry(locale string) *newsEntry {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[string]*newsEntry)
+	}
+	if c.entries[locale] == nil {
+		c.entries[locale] = &newsEntry{}
+	}
+	return c.entries[locale]
+}
+
+func (s *Studio) News(locale string) NewsFeed {
+	locale = strings.ReplaceAll(strings.ToLower(locale), "_", "-")
+	switch locale {
+	case "en-us", "zh-cn", "zh-tw", "ja-jp", "ko-kr":
+	default:
+		locale = "en-us"
+	}
+	cache := s.news.entry(locale)
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.feed.OK && time.Since(cache.fetched) < newsCacheTTL {
+		return cache.feed
 	}
 	ctx, cancel := context.WithTimeout(s.context(), newsTimeout)
 	defer cancel()
-	feed, err := fetchNews(ctx, s.newsClient, newsURL(s.options.NewsURL))
+	source, err := url.Parse(newsURL(s.options.NewsURL))
+	var feed NewsFeed
+	if err == nil {
+		query := source.Query()
+		query.Set("locale", locale)
+		source.RawQuery = query.Encode()
+		feed, err = fetchNews(ctx, s.newsClient, source.String())
+		if err == nil && feed.Locale != locale {
+			err = fmt.Errorf("expected news in %s, got %s", locale, feed.Locale)
+		}
+	}
 	if err != nil {
-		s.log().Warn("launcher news unavailable", "error", err)
-		if len(s.news.feed.Items) > 0 {
-			stale := s.news.feed
+		s.log().Warn("launcher news unavailable", "locale", locale, "error", err)
+		if len(cache.feed.Items) > 0 {
+			stale := cache.feed
 			stale.Stale = true
 			return stale
 		}
-		return NewsFeed{Items: []NewsItem{}}
+		return NewsFeed{Locale: locale, Items: []NewsItem{}}
 	}
-	s.news.feed, s.news.fetched = feed, time.Now()
+	cache.feed, cache.fetched = feed, time.Now()
 	return feed
 }
 
@@ -98,7 +131,7 @@ func fetchNews(ctx context.Context, client *http.Client, source string) (NewsFee
 	if err != nil {
 		return NewsFeed{}, err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		return NewsFeed{}, fmt.Errorf("news feed returned HTTP %d", response.StatusCode)
 	}

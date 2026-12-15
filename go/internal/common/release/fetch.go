@@ -106,58 +106,157 @@ func Download(ctx context.Context, client *http.Client, manifestURL string, file
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return "", err
 	}
-	response, err := get(ctx, client, address)
+	if !digestPattern.MatchString(file.SHA256) || file.Size <= 0 {
+		return "", errors.New("release: invalid file metadata")
+	}
+	if client == nil {
+		client = DefaultClient
+	}
+	lock, err := util.TryLockFile(filepath.Join(directory, "."+file.Name+".lock"))
 	if err != nil {
 		return "", err
+	}
+	defer func() { _ = lock.Close() }()
+	if Matches(target, file) {
+		return target, nil
+	}
+	part := filepath.Join(directory, "."+file.Name+"-"+file.SHA256+".part")
+	if info, err := os.Lstat(part); err == nil && !info.Mode().IsRegular() {
+		return "", errors.New("release: partial download must be a regular file")
+	}
+	out, err := os.OpenFile(part, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return "", err
+	}
+	if err := receiveFile(ctx, client, address, file, out, progress); err != nil {
+		_ = out.Close()
+		return "", err
+	}
+	if err := out.Close(); err != nil {
+		return "", err
+	}
+	if err := util.ReplaceFile(part, target); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+func receiveFile(ctx context.Context, client *http.Client, address string, file File, out *os.File, progress Progress) error {
+	offset, err := out.Seek(0, io.SeekEnd)
+	if err != nil {
+		return err
+	}
+	if offset > file.Size {
+		return discardPartial(out, file.Name)
+	}
+	for attempt := 0; offset < file.Size; attempt++ {
+		if progress != nil {
+			progress(file.Name, offset, file.Size)
+		}
+		previous := offset
+		offset, err = receiveRange(ctx, client, address, file, out, offset, progress)
+		if err == nil || offset == file.Size {
+			break
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if attempt >= 2 || offset <= previous {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * time.Second):
+		}
+	}
+	if _, err := out.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	digest := sha256.New()
+	size, err := io.Copy(digest, out)
+	if err != nil {
+		return err
+	}
+	if size != file.Size || hex.EncodeToString(digest.Sum(nil)) != file.SHA256 {
+		return discardPartial(out, file.Name)
+	}
+	return out.Sync()
+}
+
+func discardPartial(out *os.File, name string) error {
+	return errors.Join(fmt.Errorf("release: %s failed verification; the download was discarded", name), out.Truncate(0))
+}
+
+func receiveRange(ctx context.Context, client *http.Client, address string, file File, out *os.File, offset int64, progress Progress) (int64, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return offset, err
+	}
+	request.Header.Set("Accept-Encoding", "identity")
+	if offset > 0 {
+		request.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+	}
+	timer := time.AfterFunc(45*time.Second, func() { cancel(context.DeadlineExceeded) })
+	defer timer.Stop()
+	response, err := client.Do(request)
+	if err != nil {
+		if ctx.Err() != nil {
+			return offset, context.Cause(ctx)
+		}
+		return offset, err
 	}
 	defer func() { _ = response.Body.Close() }()
-	temporary, err := os.CreateTemp(directory, "."+file.Name+"-*.part")
-	if err != nil {
-		return "", err
+	switch response.StatusCode {
+	case http.StatusPartialContent:
+		want := fmt.Sprintf("bytes %d-%d/%d", offset, file.Size-1, file.Size)
+		if response.Header.Get("Content-Range") != want {
+			return offset, fmt.Errorf("release: unexpected range for %s: expected %s", file.Name, want)
+		}
+	case http.StatusOK:
+		if offset > 0 {
+			if err := out.Truncate(0); err != nil {
+				return offset, err
+			}
+			if _, err := out.Seek(0, io.SeekStart); err != nil {
+				return offset, err
+			}
+			offset = 0
+		}
+	default:
+		return offset, fmt.Errorf("GET %s: %w", request.URL.Redacted(), util.ResponseError(response))
 	}
-	defer func() { _ = os.Remove(temporary.Name()) }()
-	digest := sha256.New()
-	writer := io.MultiWriter(temporary, digest)
-	var written int64
 	buffer := make([]byte, 256<<10)
 	for {
 		n, readErr := response.Body.Read(buffer)
 		if n > 0 {
-			if written+int64(n) > file.Size {
-				_ = temporary.Close()
-				return "", fmt.Errorf("release: %s is larger than the manifest states", file.Name)
+			timer.Reset(45 * time.Second)
+			if int64(n) > file.Size-offset {
+				return 0, discardPartial(out, file.Name)
 			}
-			if _, err := writer.Write(buffer[:n]); err != nil {
-				_ = temporary.Close()
-				return "", err
+			if _, err := out.Write(buffer[:n]); err != nil {
+				return offset, err
 			}
-			written += int64(n)
+			offset += int64(n)
 			if progress != nil {
-				progress(file.Name, written, file.Size)
+				progress(file.Name, offset, file.Size)
 			}
 		}
 		if errors.Is(readErr, io.EOF) {
-			break
+			if offset != file.Size {
+				return offset, io.ErrUnexpectedEOF
+			}
+			return offset, nil
 		}
 		if readErr != nil {
-			_ = temporary.Close()
-			return "", readErr
+			if ctx.Err() != nil {
+				return offset, context.Cause(ctx)
+			}
+			return offset, readErr
 		}
 	}
-	if err := temporary.Sync(); err != nil {
-		_ = temporary.Close()
-		return "", err
-	}
-	if err := temporary.Close(); err != nil {
-		return "", err
-	}
-	if written != file.Size || hex.EncodeToString(digest.Sum(nil)) != file.SHA256 {
-		return "", fmt.Errorf("release: %s failed verification; the download was discarded", file.Name)
-	}
-	if err := util.ReplaceFile(temporary.Name(), target); err != nil {
-		return "", err
-	}
-	return target, nil
 }
 
 // Matches reports whether path exists with file's size and digest.
