@@ -1,8 +1,7 @@
 package release_test
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
+	"bd2server/internal/common/cryptotest"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -13,7 +12,7 @@ import (
 )
 
 func TestUpdateRequirementsCannotBeChangedWithoutPublisherSignature(t *testing.T) {
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	public, sign, err := cryptotest.GenerateSigner()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,13 +27,13 @@ func TestUpdateRequirementsCannotBeChangedWithoutPublisherSignature(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	signature := ed25519.Sign(private, append([]byte("bd2-update-fingerprint-v1\n"), content...))
+	signature := sign(append([]byte("bd2-update-fingerprint-v1\n"), content...))
 	envelope := map[string]any{"key_id": release.KeyID(public), "signature": base64.StdEncoding.EncodeToString(signature), "fingerprint": json.RawMessage(content)}
 	raw, err := json.Marshal(envelope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	trust := []release.TrustedKey{{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public)}}
+	trust := []release.TrustedKey{{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public), Algorithm: release.HybridSignatureAlgorithm}}
 	verified, err := release.VerifyFingerprint(raw, trust)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +62,7 @@ func TestUpdateRequirementsCannotBeChangedWithoutPublisherSignature(t *testing.T
 	if _, err := release.VerifyFingerprint(raw, trust); err == nil {
 		t.Fatal("modified requirement was accepted with the publisher's old signature")
 	}
-	envelope["signature"] = base64.StdEncoding.EncodeToString(ed25519.Sign(private, append([]byte("bd2-update-fingerprint-v1\n"), content...)))
+	envelope["signature"] = base64.StdEncoding.EncodeToString(sign(append([]byte("bd2-update-fingerprint-v1\n"), content...)))
 	raw, err = json.Marshal(envelope)
 	if err != nil {
 		t.Fatal(err)

@@ -2,8 +2,6 @@ package clientpatch
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -226,23 +224,7 @@ func Verify(raw []byte, keys []release.TrustedKey) (Plan, error) {
 	if err := decode(raw, &envelope); err != nil {
 		return Plan{}, fmt.Errorf("clientpatch: envelope: %w", err)
 	}
-	var public []byte
-	for _, key := range keys {
-		if key.ID != envelope.KeyID {
-			continue
-		}
-		var err error
-		public, err = base64.StdEncoding.DecodeString(key.PublicKey)
-		if err != nil || len(public) != ed25519.PublicKeySize || release.KeyID(public) != key.ID {
-			return Plan{}, errors.New("clientpatch: invalid trusted key")
-		}
-		break
-	}
-	if len(public) == 0 {
-		return Plan{}, errors.New("clientpatch: untrusted signing key")
-	}
-	signature, err := base64.StdEncoding.DecodeString(envelope.Signature)
-	if err != nil || !ed25519.Verify(public, append([]byte(SignatureDomain), envelope.Plan...), signature) {
+	if err := release.VerifySignature(envelope.KeyID, envelope.Signature, append([]byte(SignatureDomain), envelope.Plan...), keys); err != nil {
 		return Plan{}, errors.New("clientpatch: invalid signature")
 	}
 	var plan Plan

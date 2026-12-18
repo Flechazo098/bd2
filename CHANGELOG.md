@@ -1,5 +1,60 @@
 # 更新日志
 
+## client 2.40.16+client.0.2.23 · 2026-12-19
+
+> type: update
+> url: https://bd2-test.45.76.195.129.sslip.io/releases/stable/bd2client.zip
+
+### en_us: Launcher security and download progress
+
+- Download the full launcher ZIP from the stable link and extract it over the closed launcher. Older versions cannot update automatically across this signing key change.
+- Resource downloads now use the size of missing files. If sizes are unavailable, progress follows the number of completed files.
+
+### zh_cn: 启动器安全升级与下载进度修复
+
+- 请关闭启动器，从固定链接下载完整 ZIP，解压覆盖原启动器目录。本次更换签名密钥，旧版无法自动升级。
+- 资源下载按缺失文件的总大小显示进度，大小未知时按已完成文件数计算。
+
+### zh_tw: 啟動器安全升級與下載進度修正
+
+- 請關閉啟動器，從固定連結下載完整 ZIP，解壓縮並覆蓋原啟動器目錄。本次更換簽章金鑰，舊版無法自動升級。
+- 資源下載依缺少檔案的總大小顯示進度，大小未知時依已完成的檔案數計算。
+
+### ja_jp: ランチャーのセキュリティ更新と進捗表示の修正
+
+- ランチャーを終了し、固定リンクから完全版 ZIP をダウンロードして元のフォルダーに上書き展開してください。署名鍵の変更により旧版からの自動更新はできません。
+- 不足しているファイルの合計サイズに基づいて進捗を表示します。サイズが不明な場合は完了したファイル数を使用します。
+
+### ko_kr: 런처 보안 업데이트 및 다운로드 진행률 수정
+
+- 런처를 종료한 뒤 고정 링크에서 전체 ZIP 파일을 내려받아 기존 런처 폴더에 덮어쓰세요. 서명 키 변경으로 이전 버전에서는 자동 업데이트가 불가능합니다.
+- 누락된 파일의 총용량을 기준으로 진행률을 표시합니다. 용량을 알 수 없으면 완료한 파일 수를 사용합니다.
+
+## server 2.40.16+server.0.2.8 · 2026-12-19
+
+> type: update
+> migration: none
+
+### en_us: Hybrid signature and migration update
+
+- Both signatures are now required for updates and database migrations. Encrypted migration downloads require launcher 0.2.23 or later.
+
+### zh_cn: 更新签名与迁移包升级
+
+- 更新与数据库迁移须同时通过两种签名验证。加密迁移包需要启动器 0.2.23 或更高版本。
+
+### zh_tw: 更新簽章與遷移套件升級
+
+- 更新與資料庫遷移須同時通過兩種簽章驗證。加密遷移套件需要啟動器 0.2.23 或更新版本。
+
+### ja_jp: 更新署名と移行パッケージの更新
+
+- 更新とデータベース移行には両方の署名の検証が必要です。暗号化された移行パッケージにはランチャー 0.2.23 以降が必要です。
+
+### ko_kr: 업데이트 서명 및 마이그레이션 패키지 변경
+
+- 업데이트와 데이터베이스 마이그레이션에는 두 서명 모두의 검증이 필요합니다. 암호화된 마이그레이션 패키지는 런처 0.2.23 이상에서 받을 수 있습니다.
+
 ## client 2.40.16+client.0.2.22 · 2026-12-15
 
 > type: update

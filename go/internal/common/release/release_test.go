@@ -1,10 +1,9 @@
 package release
 
 import (
+	"bd2server/internal/common/cryptotest"
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -246,13 +245,13 @@ func TestRepositoryChangelogParses(t *testing.T) {
 }
 
 func testSigner() (testSigningFunc, TrustedKey, error) {
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	public, sign, err := cryptotest.GenerateSigner()
 	if err != nil {
 		return nil, TrustedKey{}, err
 	}
-	key := TrustedKey{ID: KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public)}
+	key := TrustedKey{ID: KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public), Algorithm: HybridSignatureAlgorithm}
 	return func(message []byte) (Detached, error) {
-		return Detached{KeyID: key.ID, Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(private, message))}, nil
+		return Detached{KeyID: key.ID, Signature: base64.StdEncoding.EncodeToString(sign(message))}, nil
 	}, key, nil
 }
 

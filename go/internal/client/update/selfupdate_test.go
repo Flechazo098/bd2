@@ -1,9 +1,8 @@
 package update
 
 import (
+	"bd2server/internal/common/cryptotest"
 	"bd2server/internal/common/util"
-	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -37,11 +36,11 @@ func releaseFile(name, content string) release.File {
 
 func signedFixture(t *testing.T, launcher, plugins *release.Component, fingerprints ...*release.Fingerprint) ([]byte, []release.TrustedKey) {
 	t.Helper()
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	public, sign, err := cryptotest.GenerateSigner()
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := release.TrustedKey{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public)}
+	key := release.TrustedKey{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public), Algorithm: release.HybridSignatureAlgorithm}
 	manifest := release.Manifest{Schema: release.SchemaVersion, Channel: release.BuiltinChannel().Name, PublishedAt: time.Now().UTC(), Commit: strings.Repeat("a", 40), Launcher: launcher, Plugins: plugins}
 	if len(fingerprints) != 0 {
 		manifest.Fingerprint = fingerprints[0]
@@ -50,7 +49,7 @@ func signedFixture(t *testing.T, launcher, plugins *release.Component, fingerpri
 	if err != nil {
 		t.Fatal(err)
 	}
-	signature := ed25519.Sign(private, append([]byte("bd2-release-manifest-v1\n"), payload...))
+	signature := sign(append([]byte("bd2-release-manifest-v1\n"), payload...))
 	raw, err := json.Marshal(release.Envelope{KeyID: key.ID, Signature: base64.StdEncoding.EncodeToString(signature), Manifest: payload})
 	if err != nil {
 		t.Fatal(err)

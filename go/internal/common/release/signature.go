@@ -2,10 +2,8 @@ package release
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/sha256"
 	_ "embed"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -44,6 +42,7 @@ type Channel struct {
 type TrustedKey struct {
 	ID        string `json:"id"`
 	PublicKey string `json:"public_key"`
+	Algorithm string `json:"algorithm"`
 }
 
 //go:embed channel.json
@@ -57,6 +56,9 @@ var builtin = sync.OnceValues(func() (Channel, error) {
 		return Channel{}, fmt.Errorf("release: built-in channel: %w", err)
 	}
 	for _, key := range c.TrustedKeys {
+		if key.Algorithm != HybridSignatureAlgorithm {
+			return Channel{}, errors.New("release: official channel requires hybrid post-quantum signing keys")
+		}
 		if _, err := decodePublicKey(key); err != nil {
 			return Channel{}, err
 		}
@@ -71,14 +73,6 @@ func BuiltinChannel() Channel {
 		panic(err)
 	}
 	return c
-}
-
-func decodePublicKey(key TrustedKey) (ed25519.PublicKey, error) {
-	raw, err := base64.StdEncoding.DecodeString(key.PublicKey)
-	if err != nil || len(raw) != ed25519.PublicKeySize || key.ID != KeyID(raw) {
-		return nil, fmt.Errorf("release: trusted key %q is invalid", key.ID)
-	}
-	return ed25519.PublicKey(raw), nil
 }
 
 // KeyID names a public key by the first 16 hex digits of its SHA-256.
@@ -100,27 +94,22 @@ func VerifyChangelog(raw, signature []byte, keys []TrustedKey) error {
 	if err := json.Unmarshal(signature, &detached); err != nil {
 		return fmt.Errorf("release: changelog signature: %w", err)
 	}
-	public, err := trusted(detached.KeyID, keys)
-	if err != nil {
-		return err
-	}
-	sig, err := base64.StdEncoding.DecodeString(detached.Signature)
-	if err != nil || !ed25519.Verify(public, append([]byte(changelogDomain), raw...), sig) {
+	if err := VerifySignature(detached.KeyID, detached.Signature, append([]byte(changelogDomain), raw...), keys); err != nil {
 		return errors.New("release: changelog signature does not match its content")
 	}
 	return nil
 }
 
-func trusted(id string, keys []TrustedKey) (ed25519.PublicKey, error) {
+func trusted(id string, keys []TrustedKey) (verificationKey, error) {
 	for _, key := range keys {
 		if key.ID == id {
 			return decodePublicKey(key)
 		}
 	}
 	if len(keys) == 0 {
-		return nil, errors.New("release: this build trusts no release key")
+		return verificationKey{}, errors.New("release: this build trusts no release key")
 	}
-	return nil, fmt.Errorf("release: signed by untrusted key %q", id)
+	return verificationKey{}, fmt.Errorf("release: signed by untrusted key %q", id)
 }
 
 // Verify checks raw against keys and returns the validated manifest.
@@ -131,12 +120,7 @@ func Verify(raw []byte, keys []TrustedKey) (Manifest, error) {
 	if err := decoder.Decode(&envelope); err != nil {
 		return Manifest{}, fmt.Errorf("release: manifest envelope: %w", err)
 	}
-	public, err := trusted(envelope.KeyID, keys)
-	if err != nil {
-		return Manifest{}, err
-	}
-	signature, err := base64.StdEncoding.DecodeString(envelope.Signature)
-	if err != nil || !ed25519.Verify(public, append([]byte(signingDomain), envelope.Manifest...), signature) {
+	if err := VerifySignature(envelope.KeyID, envelope.Signature, append([]byte(signingDomain), envelope.Manifest...), keys); err != nil {
 		return Manifest{}, errors.New("release: manifest signature is invalid")
 	}
 	var manifest Manifest

@@ -1,9 +1,8 @@
 package clientpatch
 
 import (
+	"bd2server/internal/common/cryptotest"
 	"bytes"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -18,11 +17,11 @@ import (
 )
 
 func TestDownloadRequiresOfficialAuthorityAndExactServerScope(t *testing.T) {
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	public, sign, err := cryptotest.GenerateSigner()
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := release.TrustedKey{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public)}
+	key := release.TrustedKey{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public), Algorithm: release.HybridSignatureAlgorithm}
 	root := t.TempDir()
 	config := Config{Root: root, Origin: "https://example.com", GameVersion: "2.36.7", Keys: []release.TrustedKey{key}}
 	handler := New(config)
@@ -30,7 +29,7 @@ func TestDownloadRequiresOfficialAuthorityAndExactServerScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := json.Marshal(map[string]string{"recipient_key": base64.StdEncoding.EncodeToString(recipient.PublicKey().Bytes())})
+	body, err := json.Marshal(map[string]string{"recipient_key": base64.StdEncoding.EncodeToString(recipient.PublicBytes())})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +47,7 @@ func TestDownloadRequiresOfficialAuthorityAndExactServerScope(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		signed, err := json.Marshal(patch.Envelope{KeyID: key.ID, Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(private, append([]byte(patch.SignatureDomain), payload...))), Plan: payload})
+		signed, err := json.Marshal(patch.Envelope{KeyID: key.ID, Signature: base64.StdEncoding.EncodeToString(sign(append([]byte(patch.SignatureDomain), payload...))), Plan: payload})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,6 +73,12 @@ func TestDownloadRequiresOfficialAuthorityAndExactServerScope(t *testing.T) {
 	if bytes.Equal(first.Body.Bytes(), second.Body.Bytes()) {
 		t.Fatal("downloads reused recipient ciphertext")
 	}
+	validBody := body
+	body, _ = json.Marshal(map[string]string{"recipient_key": base64.StdEncoding.EncodeToString(recipient.PublicBytes()[patch.HybridPublicKeySize-32:])})
+	if w := download(); w.Code != http.StatusBadRequest {
+		t.Fatalf("accepted classical-only recipient: %d", w.Code)
+	}
+	body = validBody
 	plan.Origin = "https://another-server.example"
 	publish()
 	if w := download(); w.Code != http.StatusServiceUnavailable {

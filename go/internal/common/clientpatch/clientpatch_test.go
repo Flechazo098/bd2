@@ -1,12 +1,9 @@
 package clientpatch
 
 import (
+	"bd2server/internal/common/cryptotest"
 	"bytes"
-	"crypto/ecdh"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"testing"
 
@@ -15,12 +12,12 @@ import (
 
 func signedFixture(t *testing.T, payload []byte, domain string) ([]byte, []release.TrustedKey) {
 	t.Helper()
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	public, sign, err := cryptotest.GenerateSigner()
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := release.TrustedKey{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public)}
-	raw, err := json.Marshal(Envelope{KeyID: key.ID, Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(private, append([]byte(domain), payload...))), Plan: payload})
+	key := release.TrustedKey{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public), Algorithm: release.HybridSignatureAlgorithm}
+	raw, err := json.Marshal(Envelope{KeyID: key.ID, Signature: base64.StdEncoding.EncodeToString(sign(append([]byte(domain), payload...))), Plan: payload})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,13 +54,21 @@ func TestEncryptedFileOnlyAuthenticatesForRecipientAndUnmodifiedHeader(t *testin
 		t.Fatal(err)
 	}
 	payload := []byte("a signed plan with public identifier corrections")
-	first, err := Seal(payload, recipient.PublicKey().Bytes())
+	first, err := Seal(payload, recipient.PublicBytes())
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := Seal(payload, recipient.PublicKey().Bytes())
+	second, err := Seal(payload, recipient.PublicBytes())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(first, []byte("BD2PATCH\x02")) {
+		t.Fatal("expected a v2 encrypted patch")
+	}
+	legacy := bytes.Clone(first)
+	legacy[len("BD2PATCH")] = 1
+	if _, err := Open(legacy, recipient); err == nil {
+		t.Fatal("accepted a v1 downgrade")
 	}
 	if bytes.Equal(first, second) {
 		t.Fatal("separate downloads reused the encrypted file")
@@ -77,7 +82,7 @@ func TestEncryptedFileOnlyAuthenticatesForRecipientAndUnmodifiedHeader(t *testin
 			t.Fatal("another launch recipient decrypted the plan")
 		}
 	}
-	for _, offset := range []int{0, len(magic), len(magic) + 32, headerSize, len(first) - 1} {
+	for _, offset := range []int{0, len(hybridMagic) - 1, len(hybridMagic), hybridHeaderSize - 1, hybridHeaderSize, len(first) - 1} {
 		changed := bytes.Clone(first)
 		changed[offset] ^= 1
 		if _, err := Open(changed, recipient); err == nil {
@@ -85,7 +90,7 @@ func TestEncryptedFileOnlyAuthenticatesForRecipientAndUnmodifiedHeader(t *testin
 		}
 	}
 	if _, err := Seal(payload, make([]byte, 32)); err == nil {
-		t.Fatal("low-order X25519 recipient accepted")
+		t.Fatal("legacy recipient accepted")
 	}
 }
 
@@ -121,28 +126,5 @@ func TestSignedArgumentsRetainSQLiteIntegerIdentityAndRejectUnsafeScope(t *testi
 	plan.Patches[1].Requires = []string{plan.Patches[0].ID}
 	if err := plan.Validate(); err == nil {
 		t.Fatal("cyclic dependencies accepted")
-	}
-}
-
-// Produced independently with Python cryptography's X25519, HKDF and AESGCM.
-func TestOpenInteroperatesWithIndependentEncryptionVector(t *testing.T) {
-	recipientBytes, err := hex.DecodeString("0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20")
-	if err != nil {
-		t.Fatal(err)
-	}
-	recipient, err := ecdh.X25519().NewPrivateKey(recipientBytes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, err := hex.DecodeString("4244325041544348015869aff450549732cbaaed5e5df9b30a6da31cb0e5742bad5ad4a1a768f1a67b000102030405060708090a0b8c3af1692334c7c120059c22d38c3b0f68d4ddf161c98f003c395e9ab2c2b9db7c8412ceb15aa54df5ed3399f82c2e204d7f1b68108ef6560438a3958e343ba0a9fd97efd6")
-	if err != nil {
-		t.Fatal(err)
-	}
-	plain, err := Open(file, recipient)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(plain) != `{"official":"independent Python cryptography vector"}` {
-		t.Fatalf("independent ciphertext decrypted incorrectly: %s", plain)
 	}
 }

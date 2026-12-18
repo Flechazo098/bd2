@@ -2,9 +2,7 @@ package release
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -238,12 +236,7 @@ func VerifyFingerprint(raw []byte, keys []TrustedKey) (Fingerprint, error) {
 	if err := decodeStrict(raw, &envelope); err != nil {
 		return Fingerprint{}, err
 	}
-	public, err := trusted(envelope.KeyID, keys)
-	if err != nil {
-		return Fingerprint{}, err
-	}
-	sig, err := base64.StdEncoding.DecodeString(envelope.Signature)
-	if err != nil || !ed25519.Verify(public, append([]byte(fingerprintDomain), envelope.Fingerprint...), sig) {
+	if err := VerifySignature(envelope.KeyID, envelope.Signature, append([]byte(fingerprintDomain), envelope.Fingerprint...), keys); err != nil {
 		return Fingerprint{}, errors.New("release: update fingerprint signature is invalid")
 	}
 	var fingerprint Fingerprint

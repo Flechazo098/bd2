@@ -60,7 +60,7 @@ func run(ctx context.Context, path string, options Options, keys []release.Trust
 	if err != nil {
 		return Result{}, err
 	}
-	requestBody, err := json.Marshal(map[string]string{"recipient_key": base64.StdEncoding.EncodeToString(private.PublicKey().Bytes())})
+	requestBody, err := json.Marshal(map[string]string{"recipient_key": base64.StdEncoding.EncodeToString(private.PublicBytes())})
 	if err != nil {
 		return Result{}, err
 	}
@@ -91,7 +91,7 @@ func run(ctx context.Context, path string, options Options, keys []release.Trust
 	if response.StatusCode != http.StatusOK {
 		return Result{}, fmt.Errorf("dbpatch: server refused the migration package: %w", util.ResponseError(response))
 	}
-	file, err := io.ReadAll(io.LimitReader(response.Body, clientpatch.MaxPlaintext+1025))
+	file, err := io.ReadAll(io.LimitReader(response.Body, int64(clientpatch.MaxEncryptedSize)+1))
 	if err != nil {
 		return Result{}, err
 	}

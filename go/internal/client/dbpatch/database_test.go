@@ -1,10 +1,9 @@
 package dbpatch
 
 import (
+	"bd2server/internal/common/cryptotest"
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -309,11 +308,11 @@ func TestSQLRestrictionAcceptsKeywordsBeforeParenthesesButStillChecksFunctions(t
 }
 
 func TestLaunchFetchVerifiesBeforeDatabaseWriteAndFailsClosedAfterEnrollment(t *testing.T) {
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	public, signBytes, err := cryptotest.GenerateSigner()
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := []release.TrustedKey{{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public)}}
+	keys := []release.TrustedKey{{ID: release.KeyID(public), PublicKey: base64.StdEncoding.EncodeToString(public), Algorithm: release.HybridSignatureAlgorithm}}
 	path := presetDatabase(t)
 	plan := migrationPlan()
 	var signed []byte
@@ -353,7 +352,7 @@ func TestLaunchFetchVerifiesBeforeDatabaseWriteAndFailsClosedAfterEnrollment(t *
 		if err != nil {
 			t.Fatal(err)
 		}
-		signed, err = json.Marshal(clientpatch.Envelope{KeyID: keys[0].ID, Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(private, append([]byte(clientpatch.SignatureDomain), payload...))), Plan: payload})
+		signed, err = json.Marshal(clientpatch.Envelope{KeyID: keys[0].ID, Signature: base64.StdEncoding.EncodeToString(signBytes(append([]byte(clientpatch.SignatureDomain), payload...))), Plan: payload})
 		if err != nil {
 			t.Fatal(err)
 		}

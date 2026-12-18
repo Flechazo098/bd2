@@ -50,8 +50,8 @@ func New(config Config) http.Handler {
 			return
 		}
 		public, err := base64.StdEncoding.DecodeString(request.RecipientKey)
-		if err != nil || len(public) != 32 {
-			http.Error(w, "invalid recipient key", http.StatusBadRequest)
+		if err != nil || len(public) != patch.HybridPublicKeySize {
+			http.Error(w, "a hybrid post-quantum recipient key is required; update the launcher", http.StatusBadRequest)
 			return
 		}
 		file, err := os.Open(filepath.Join(config.Root, "plan.json"))

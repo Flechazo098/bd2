@@ -339,7 +339,7 @@ func FetchSigned(ctx context.Context, client *http.Client, addresses []string, k
 		raw, err := readLimited(ctx, client, address, maxChangelogBytes)
 		if err == nil {
 			var signature []byte
-			if signature, err = readLimited(ctx, client, address+".sig", 4<<10); err == nil {
+			if signature, err = readLimited(ctx, client, address+".sig", 8<<10); err == nil {
 				if err = VerifyChangelog(raw, signature, keys); err == nil {
 					return raw, signature, address, nil
 				}
