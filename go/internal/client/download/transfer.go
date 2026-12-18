@@ -23,6 +23,7 @@ import (
 type file struct {
 	remote, target, digest string
 	size                   int64
+	progressSize           int64
 	bundle                 bool
 }
 
@@ -141,7 +142,7 @@ func (d *downloader) saveRecords() error {
 
 func (d *downloader) receive(ctx context.Context, item file, origins []string) error {
 	if d.verified(item) {
-		d.addDone(max(item.size, 0))
+		d.addDone(item.downloadBytes())
 		return nil
 	}
 	if len(origins) == 0 {
@@ -185,14 +186,6 @@ func (d *downloader) receiveOnce(ctx context.Context, item file, origin string) 
 	defer func() { _ = temporary.Close(); _ = os.Remove(temporary.Name()) }()
 	h := sha256.New()
 	counted := &countingWriter{d: d}
-	if item.size <= 0 && response.ContentLength > 0 {
-		d.addTotal(response.ContentLength)
-		defer func() {
-			if err != nil {
-				d.addTotal(-response.ContentLength)
-			}
-		}()
-	}
 	defer func() {
 		if err != nil {
 			d.addDone(-counted.n)
@@ -245,7 +238,7 @@ func (d *downloader) receiveAll(ctx context.Context, files []file, origins []str
 	var errOnce sync.Once
 	completed := 0
 	var progress sync.Mutex
-	d.addFiles(files)
+	d.planFiles(files)
 	for range min(workers, len(files)) {
 		wg.Go(func() {
 			for item := range jobs {
@@ -370,13 +363,13 @@ func atomicWrite(path string, data []byte) error {
 
 // Download phases reported through Progress.
 const (
+	PhasePreparing  = "preparing"
 	PhaseGame       = "game"
 	PhaseExtracting = "extracting"
 	PhaseResources  = "resources"
 )
 
-// Progress is a running download: bytes and files grow as the downloader
-// learns which files are missing.
+// Progress describes one phase. Total is zero unless every pending file has a known size.
 type Progress struct {
 	Phase     string `json:"phase"`
 	Done      int64  `json:"done"`
@@ -411,21 +404,33 @@ func (d *downloader) update(force bool, change func(*Progress)) {
 }
 
 func (d *downloader) setPhase(phase string) {
-	d.update(true, func(p *Progress) { p.Phase = phase })
+	d.update(true, func(p *Progress) { *p = Progress{Phase: phase} })
 }
 
 func (d *downloader) addDone(n int64) { d.update(false, func(p *Progress) { p.Done += n }) }
 
-func (d *downloader) addTotal(n int64) { d.update(false, func(p *Progress) { p.Total += n }) }
+func (f file) downloadBytes() int64 {
+	if f.size > 0 {
+		return f.size
+	}
+	return f.progressSize
+}
 
-func (d *downloader) addFiles(files []file) {
+func (d *downloader) planFiles(files []file) {
 	d.update(true, func(p *Progress) {
-		for _, item := range files {
-			if item.size > 0 {
-				p.Total += item.size
-			}
+		// Catalog and design data are fetched before the resource list is complete.
+		if p.Phase == PhasePreparing {
+			return
 		}
-		p.Files += len(files)
+		p.Files = len(files)
+		for _, item := range files {
+			size := item.downloadBytes()
+			if size <= 0 {
+				p.Total = 0
+				return
+			}
+			p.Total += size
+		}
 	})
 }
 

@@ -493,8 +493,36 @@ async function updateAction(act) {
 }
 $('updateAction').onclick=async ()=>await action('updateAction',()=>updateAction($('updateAction').dataset.act));
 $('quickUpdates').onclick=async ()=>{if(busy)return;const act=$('updateAction').dataset.act==='apply'?'apply':'check';openDrawer('status');await action('quickUpdates',()=>updateAction(act))};
-async function renderDownload(d){const card=$('downloadCard');if(!d){card.hidden=true;return}card.hidden=false;const known=d.total>0,pct=known?Math.min(100,Math.floor(d.done*100/d.total)):0;$('downloadTrack').classList.toggle('indeterminate',!known||d.phase==='extracting');$('downloadBar').style.width=known?pct+'%':'';$('downloadTitle').textContent=t('download.title.'+(d.kind||'game'));$('downloadPhase').textContent=t('download.phase.'+(d.phase||'preparing'));$('downloadPercent').textContent=known?pct+'%':'';const parts=[];if(known)parts.push(formatBytes(d.done)+' / '+formatBytes(d.total));if(d.files>0)parts.push(await dynamicText('download.files',d.files_done,d.files));$('downloadDetail').textContent=parts.join(' · ')}
-async function pollDownload(){try{await renderDownload(await bridge().DownloadProgress())}catch(error){console.error(error)}}
+async function renderDownload(d) {
+  const card = $('downloadCard');
+  if (!d) { card.hidden = true; return; }
+  card.hidden = false;
+  const measuring = d.phase === 'preparing' || d.phase === 'extracting';
+  const byBytes = !measuring && d.total > 0;
+  const showFiles = !measuring && d.files > 0;
+  const known = byBytes || showFiles;
+  const ratio = byBytes ? d.done / d.total : showFiles ? d.files_done / d.files : 0;
+  // Bytes can arrive before the last file has been verified and saved.
+  const pct = Math.min(d.files_done < d.files ? 99 : 100, Math.floor(ratio * 100));
+  $('downloadTrack').classList.toggle('indeterminate', !known);
+  $('downloadBar').style.width = known ? pct + '%' : '';
+  $('downloadTitle').textContent = t('download.title.' + (d.kind || 'game'));
+  $('downloadPhase').textContent = t('download.phase.' + (d.phase || 'preparing'));
+  $('downloadPercent').textContent = known ? pct + '%' : '';
+  const parts = [];
+  if (byBytes) parts.push(formatBytes(d.done) + ' / ' + formatBytes(d.total));
+  else if (d.done > 0) parts.push(formatBytes(d.done));
+  if (showFiles) parts.push(await dynamicText('download.files', d.files_done, d.files));
+  $('downloadDetail').textContent = parts.join(' · ');
+}
+let downloadPolling = false;
+async function pollDownload() {
+  if (downloadPolling) return;
+  downloadPolling = true;
+  try { await renderDownload(await bridge().DownloadProgress()); }
+  catch (error) { console.error(error); }
+  finally { downloadPolling = false; }
+}
 async function pollUpdates() {
   const pass = beginRender('update-status');
   try {

@@ -123,7 +123,7 @@ func Client(ctx context.Context, options Options, out io.Writer) (Installation, 
 	if err := extractArchive(archive, result.GameDir, true, m.GameSHA256); err != nil {
 		return result, err
 	}
-	d.setPhase(PhaseResources)
+	d.setPhase(PhasePreparing)
 	if err := d.resources(ctx, result.ResourceDir, m, serverPath, dataPath, m.ResourceOrigins, m.ResourceOrigins, options.Workers); err != nil {
 		return result, err
 	}

@@ -16,6 +16,30 @@ import (
 	"bd2server/internal/common/resourcecatalog"
 )
 
+// A compact installation manifest omits the individual bundle sizes. Use the
+// signed inventory for progress only, without changing download or cache policy.
+func (d *downloader) bundleSizes(m manifest, prefix string) map[string]int64 {
+	if d.progress == nil || len(m.ResourceFiles) != 0 {
+		return nil
+	}
+	fp, err := release.LoadFingerprint(filepath.Join(d.root, release.FingerprintFileName), release.BuiltinChannel().TrustedKeys)
+	if err != nil || fp.Game == nil {
+		return nil
+	}
+	g := fp.Game
+	if g.GameVersion != m.GameVersion || g.Platform != m.Platform || g.BundleVersion != m.BundleVersion ||
+		g.GameDataVersion != m.GameDataVersion || g.CatalogSHA256 != m.CatalogSHA256 || g.DataSHA256 != m.DataSHA256 {
+		return nil
+	}
+	sizes := make(map[string]int64, len(g.ResourceFiles))
+	for _, pin := range g.ResourceFiles {
+		if path, ok := strings.CutPrefix(pin.Path, prefix); ok {
+			sizes[path] = pin.Size
+		}
+	}
+	return sizes
+}
+
 func (d *downloader) resources(ctx context.Context, root string, m manifest, serverPath, dataPath string, serverOrigins, dataOrigins []string, workers int) error {
 	pins := make(map[string]release.ResourceFile, len(m.ResourceFiles))
 	usedPins := make(map[string]bool, len(m.ResourceFiles))
@@ -143,18 +167,20 @@ func (d *downloader) resources(ctx context.Context, root string, m manifest, ser
 	if err != nil {
 		return err
 	}
+	prefix := strings.TrimPrefix(serverPath, "/") + "/"
+	sizes := d.bundleSizes(m, prefix)
 	files := make([]file, 0, len(paths))
 	for _, path := range paths {
 		target, err := safeTarget(serverDir, path)
 		if err != nil {
 			return err
 		}
-		files = append(files, file{remote: serverPath + "/" + escapedPath(path), target: target, bundle: true})
+		files = append(files, file{remote: serverPath + "/" + escapedPath(path), target: target, bundle: true, progressSize: sizes[path]})
+		if len(pins) != 0 {
+			usedPins[prefix+path] = true
+		}
 	}
-	if err := receive(files, serverOrigins, workers); err != nil {
-		return err
-	}
-	var additional []file
+	bundles := files
 	for _, pin := range m.ResourceFiles {
 		if usedPins[pin.Path] {
 			continue
@@ -163,13 +189,14 @@ func (d *downloader) resources(ctx context.Context, root string, m manifest, ser
 		if err != nil {
 			return err
 		}
-		additional = append(additional, file{remote: "/" + escapedPath(pin.Path), target: target, digest: pin.SHA256, size: pin.Size})
+		files = append(files, file{remote: "/" + escapedPath(pin.Path), target: target, digest: pin.SHA256, size: pin.Size})
 	}
-	if err := receive(additional, serverOrigins, workers); err != nil {
+	d.setPhase(PhaseResources)
+	if err := receive(files, serverOrigins, workers); err != nil {
 		return err
 	}
 	var total int64
-	for _, file := range files {
+	for _, file := range bundles {
 		info, err := os.Stat(file.target)
 		if err != nil {
 			return err
@@ -178,7 +205,7 @@ func (d *downloader) resources(ctx context.Context, root string, m manifest, ser
 	}
 	metadata := map[string]any{
 		"bundle_version": m.BundleVersion, "game_data_version": m.GameDataVersion, "platform": m.Platform,
-		"server_data": map[string]any{"catalog_hash": strings.ToLower(actualHash), "bundles": len(files), "bytes": total},
+		"server_data": map[string]any{"catalog_hash": strings.ToLower(actualHash), "bundles": len(bundles), "bytes": total},
 		"game_data":   map[string]any{"version": m.GameDataVersion, "entry_count": entries, "bytes": size},
 	}
 	raw, err = json.MarshalIndent(metadata, "", "  ")
