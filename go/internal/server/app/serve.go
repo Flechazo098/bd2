@@ -244,10 +244,21 @@ func Serve(args []string) (serveErr error) {
 // releaseFiles serves signed manifests and content-addressed files uploaded
 // independently to DATA_DIR/releases.
 func releaseFiles(directory string) http.Handler {
+	latest := latestClient(directory)
 	files := http.StripPrefix("/releases/", http.FileServerFS(os.DirFS(directory)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := http.NewResponseController(w).SetWriteDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			http.Error(w, "download unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if r.URL.Path == "/releases/stable/bd2client.zip" {
+			w.Header().Set("Cache-Control", "no-store")
+			name, err := latest()
+			if err != nil {
+				http.Error(w, "stable client unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			http.Redirect(w, r, "/releases/downloads/"+name, http.StatusTemporaryRedirect)
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/") {
@@ -261,6 +272,42 @@ func releaseFiles(directory string) http.Handler {
 		}
 		files.ServeHTTP(w, r)
 	})
+}
+
+// The publisher atomically replaces release.json after uploading the archives.
+// Cache the verified target until that file changes, including on rollback.
+func latestClient(directory string) func() (string, error) {
+	path := filepath.Join(directory, "stable", "release.json")
+	var mu sync.Mutex
+	var previous os.FileInfo
+	var name string
+	return func() (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		info, err := os.Stat(path)
+		if err != nil {
+			return "", err
+		}
+		if previous != nil && os.SameFile(previous, info) && previous.ModTime().Equal(info.ModTime()) && previous.Size() == info.Size() {
+			return name, nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return "", err
+		}
+		channel := release.BuiltinChannel()
+		manifest, err := release.Verify(raw, channel.TrustedKeys)
+		if err != nil || manifest.Channel != channel.Name || manifest.Launcher == nil {
+			return "", errors.New("invalid stable client manifest")
+		}
+		target := "bd2client-" + manifest.Launcher.Version + "-windows-x64.zip"
+		archive, err := os.Stat(filepath.Join(directory, "downloads", target))
+		if err != nil || !archive.Mode().IsRegular() || archive.Size() == 0 {
+			return "", errors.New("missing stable client archive")
+		}
+		previous, name = info, target
+		return name, nil
+	}
 }
 
 // startUpdatedVersion runs before configuration loads, so that a new version
